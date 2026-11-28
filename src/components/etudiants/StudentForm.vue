@@ -1,6 +1,18 @@
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, watch } from 'vue'
 import Panel from '../commun/Panel.vue'
+import { niveaux } from '../../data/donneesInitiales.js'
+
+// Prop : l'étudiant à modifier (null = mode ajout)
+const props = defineProps({
+  etudiant: {
+    type: Object,
+    default: null
+  }
+})
+
+// Événements envoyés au parent (App.vue)
+const emit = defineEmits(['ajouter-etudiant', 'modifier-etudiant', 'annuler'])
 
 // Champs regroupés dans un seul objet réactif (TP4 – partie 3)
 // ⚠️ Pas de déstructuration : const { nom } = formulaire perdrait la réactivité
@@ -12,7 +24,27 @@ const formulaire = reactive({
 })
 
 const erreur = ref('')
-const niveaux = ['L1', 'L2', 'L3', 'M1', 'M2']
+
+const vider = () => {
+  Object.assign(formulaire, { nom: '', specialite: '', niveau: 'L1', moyenne: null })
+  erreur.value = ''
+}
+
+// Quand on clique sur "Modifier", le parent change la prop etudiant :
+// watch remplit le formulaire avec ses informations (ou le vide si null)
+watch(() => props.etudiant, (etudiant) => {
+  if (etudiant) {
+    Object.assign(formulaire, {
+      nom: etudiant.nom,
+      specialite: etudiant.specialite,
+      niveau: etudiant.niveau,
+      moyenne: etudiant.moyenne
+    })
+    erreur.value = ''
+  } else {
+    vider()
+  }
+}, { immediate: true })
 
 // Directive locale : met le curseur dans le champ dès son affichage (TP4 – partie 4)
 const vFocus = {
@@ -21,10 +53,7 @@ const vFocus = {
   }
 }
 
-// Événement envoyé au parent avec le nouvel étudiant
-const emit = defineEmits(['ajouter-etudiant'])
-
-const ajouter = () => {
+const valider = () => {
   // Validation simple
   if (!formulaire.nom.trim() || !formulaire.specialite.trim()) {
     erreur.value = 'Le nom et la spécialité sont obligatoires.'
@@ -35,26 +64,28 @@ const ajouter = () => {
     return
   }
 
-  // On envoie une copie simple de l'objet au parent (App.vue)
-  emit('ajouter-etudiant', {
+  const donnees = {
     nom: formulaire.nom.trim(),
     specialite: formulaire.specialite.trim(),
     niveau: formulaire.niveau,
     moyenne: formulaire.moyenne
-  })
+  }
 
-  // On vide le formulaire en modifiant les propriétés (l'objet reste réactif)
-  Object.assign(formulaire, { nom: '', specialite: '', niveau: 'L1', moyenne: null })
-  erreur.value = ''
+  if (props.etudiant) {
+    emit('modifier-etudiant', { id: props.etudiant.id, ...donnees })
+  } else {
+    emit('ajouter-etudiant', donnees)
+    vider()
+  }
 }
 </script>
 
 <template>
   <Panel>
-    <template #titre>➕ Ajouter un étudiant</template>
+    <template #titre>{{ etudiant ? '✏️ Modifier un étudiant' : '➕ Ajouter un étudiant' }}</template>
 
     <!-- @submit.prevent : empêche le rechargement de la page -->
-    <form class="formulaire" @submit.prevent="ajouter">
+    <form class="formulaire" @submit.prevent="valider">
       <label>
         Nom complet
         <input v-focus v-model="formulaire.nom" class="champ" placeholder="Ex : Ahmed Ben Ali">
@@ -74,46 +105,27 @@ const ajouter = () => {
         </label>
 
         <label>
-          Moyenne
+          Moyenne initiale
           <!-- .number : convertit automatiquement le texte en nombre -->
           <input v-model.number="formulaire.moyenne" type="number" step="0.25" min="0" max="20" class="champ" placeholder="0 - 20">
         </label>
       </div>
 
-      <p v-if="erreur" class="erreur">{{ erreur }}</p>
+      <p class="aide">Dès que l'étudiant a des notes, sa moyenne est calculée à partir de ses notes.</p>
 
-      <button type="submit" class="btn btn-primaire">Ajouter</button>
+      <p v-if="erreur" class="message message-erreur">{{ erreur }}</p>
+
+      <div class="boutons">
+        <button v-if="etudiant" type="button" class="btn btn-secondaire" @click="emit('annuler')">Annuler</button>
+        <button type="submit" class="btn btn-primaire">{{ etudiant ? 'Enregistrer' : 'Ajouter' }}</button>
+      </div>
     </form>
   </Panel>
 </template>
 
 <style scoped>
-.formulaire {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.85rem;
-  font-weight: 600;
+.aide {
+  font-size: 0.78rem;
   color: var(--muted);
-}
-
-.ligne {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.erreur {
-  background: var(--danger-soft);
-  color: var(--danger);
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 0.85rem;
 }
 </style>

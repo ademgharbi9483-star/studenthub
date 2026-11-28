@@ -12,27 +12,26 @@ const emit = defineEmits(['changer-vue'])
 // Rôle de l'utilisateur connecté (fourni par App.vue)
 const estAdmin = inject('estAdmin')
 
-// Modules disponibles pour tout le monde
-const liensCommuns = [
+// Modules accessibles à tout le monde
+const modules = [
   { id: 'dashboard', label: 'Tableau de bord', icone: '📊' },
-  { id: 'etudiants', label: 'Étudiants', icone: '🎓' }
-]
-
-// Le lien "Utilisateurs" n'apparaît que pour l'administrateur
-const liens = computed(() =>
-  estAdmin.value
-    ? [...liensCommuns, { id: 'utilisateurs', label: 'Utilisateurs', icone: '👤' }]
-    : liensCommuns
-)
-
-// Modules prévus pour les prochains TPs
-const modulesAVenir = [
+  { id: 'etudiants', label: 'Étudiants', icone: '🎓' },
   { id: 'cours', label: 'Cours', icone: '📚' },
   { id: 'notes', label: 'Notes', icone: '📝' },
   { id: 'absences', label: 'Absences', icone: '📅' },
   { id: 'emploi', label: 'Emploi du temps', icone: '🕒' },
   { id: 'annonces', label: 'Annonces', icone: '📢' }
 ]
+
+// Sections du menu : la section "Administration" n'existe que pour l'admin
+const sections = computed(() => {
+  const liste = [{ titre: 'Menu', liens: modules }]
+  if (estAdmin.value) {
+    liste.push({ titre: 'Administration', liens: [{ id: 'utilisateurs', label: 'Utilisateurs', icone: '👤' }] })
+  }
+  liste.push({ titre: 'Compte', liens: [{ id: 'profil', label: 'Mon profil', icone: '⚙️' }] })
+  return liste
+})
 </script>
 
 <template>
@@ -43,23 +42,20 @@ const modulesAVenir = [
     </div>
 
     <nav class="menu">
-      <p class="menu-section">Menu</p>
-      <button
-        v-for="lien in liens"
-        :key="lien.id"
-        class="menu-lien"
-        :class="{ actif: lien.id === vueActive }"
-        @click="emit('changer-vue', lien.id)"
-      >
-        <span>{{ lien.icone }}</span>
-        <span>{{ lien.label }}</span>
-      </button>
-
-      <p class="menu-section">Bientôt</p>
-      <div v-for="module in modulesAVenir" :key="module.id" class="menu-lien desactive">
-        <span>{{ module.icone }}</span>
-        <span>{{ module.label }}</span>
-      </div>
+      <!-- <template v-for> répète plusieurs éléments sans ajouter de balise -->
+      <template v-for="section in sections" :key="section.titre">
+        <p class="menu-section">{{ section.titre }}</p>
+        <button
+          v-for="lien in section.liens"
+          :key="lien.id"
+          class="menu-lien"
+          :class="{ actif: lien.id === vueActive }"
+          @click="emit('changer-vue', lien.id)"
+        >
+          <span>{{ lien.icone }}</span>
+          <span>{{ lien.label }}</span>
+        </button>
+      </template>
     </nav>
   </aside>
 </template>
@@ -72,13 +68,16 @@ const modulesAVenir = [
   min-height: 100vh;
   position: sticky;
   top: 0;
+  align-self: start;
+  max-height: 100vh;
+  overflow-y: auto;
 }
 
 .logo {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 10px 24px;
+  padding: 0 10px 18px;
 }
 
 .logo-icone {
@@ -94,7 +93,7 @@ const modulesAVenir = [
 .menu {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .menu-section {
@@ -110,7 +109,7 @@ const modulesAVenir = [
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -130,19 +129,11 @@ const modulesAVenir = [
   font-weight: 600;
 }
 
-.menu-lien.desactive {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.menu-lien.desactive:hover {
-  background: transparent;
-}
-
 /* Tablette et mobile : la sidebar devient une barre horizontale en haut */
 @media (max-width: 900px) {
   .sidebar {
     min-height: auto;
+    max-height: none;
     position: static;
     padding: 12px 16px;
   }
@@ -154,10 +145,10 @@ const modulesAVenir = [
   .menu {
     flex-direction: row;
     overflow-x: auto;
+    padding-bottom: 4px;
   }
 
-  .menu-section,
-  .menu-lien.desactive {
+  .menu-section {
     display: none;
   }
 

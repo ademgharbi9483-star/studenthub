@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import Panel from '../commun/Panel.vue'
 import StudentItem from './StudentItem.vue'
+import { niveaux } from '../../data/donneesInitiales.js'
 
 // Prop : le tableau des étudiants (envoyé par App.vue)
 const props = defineProps({
@@ -9,13 +10,12 @@ const props = defineProps({
 })
 
 // On fait remonter les actions vers App.vue
-const emit = defineEmits(['supprimer-etudiant', 'selectionner-etudiant'])
+const emit = defineEmits(['supprimer-etudiant', 'selectionner-etudiant', 'modifier-etudiant'])
 
 // Recherche et filtres liés avec v-model
 const recherche = ref('')
 const filtreNiveau = ref('tous')
 const filtreStatut = ref('tous')
-const niveaux = ['L1', 'L2', 'L3', 'M1', 'M2']
 
 // Liste filtrée (TP4 – valeurs dérivées) :
 // recalculée automatiquement quand recherche, un filtre ou etudiants change
@@ -87,7 +87,8 @@ const reinitialiserFiltres = () => {
             v-for="etudiant in etudiantsFiltres"
             :key="etudiant.id"
             :etudiant="etudiant"
-            @selectionner="emit('selectionner-etudiant', etudiant)"
+            @selectionner="emit('selectionner-etudiant', etudiant.id)"
+            @modifier="emit('modifier-etudiant', etudiant.id)"
             @supprimer="emit('supprimer-etudiant', etudiant.id)"
           />
         </tbody>

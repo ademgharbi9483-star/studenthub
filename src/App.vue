@@ -11,8 +11,14 @@ import Header from './components/layout/Header.vue'
 import Footer from './components/layout/Footer.vue'
 import Sidebar from './components/layout/Sidebar.vue'
 
-// Vues
+// Pages (modules)
 import Dashboard from './components/dashboard/Dashboard.vue'
+import CoursPage from './components/cours/CoursPage.vue'
+import NotesPage from './components/notes/NotesPage.vue'
+import AbsencesPage from './components/absences/AbsencesPage.vue'
+import EmploiPage from './components/emploi/EmploiPage.vue'
+import AnnoncesPage from './components/annonces/AnnoncesPage.vue'
+import ProfilPage from './components/profil/ProfilPage.vue'
 
 // Module étudiants
 import StudentForm from './components/etudiants/StudentForm.vue'
@@ -20,22 +26,27 @@ import StudentList from './components/etudiants/StudentList.vue'
 import StudentStats from './components/etudiants/StudentStats.vue'
 import StudentCard from './components/etudiants/StudentCard.vue'
 
+// Données
+import { listeSauvegardee, nouvelId, aujourdhui, CLES } from './data/stockage.js'
+import {
+  etudiantsParDefaut,
+  coursParDefaut,
+  notesParDefaut,
+  absencesParDefaut,
+  seancesParDefaut,
+  annoncesParDefaut
+} from './data/donneesInitiales.js'
+
 // ---------- Variables réactives (TP2) ----------
 const titre = ref('StudentHub')
 
-// Vue affichée : 'dashboard', 'etudiants' ou 'utilisateurs' (sans Vue Router pour l'instant)
+// Page affichée (sans Vue Router pour l'instant : prévu au TP5)
 const vueActive = ref('dashboard')
-
-// ---------- Persistance avec localStorage (TP4 – partie 2) ----------
-const CLE_ETUDIANTS = 'studenthub-etudiants'
-const CLE_THEME = 'studenthub-theme'
-const CLE_SESSION = 'studenthub-session'
-const CLE_COMPTES = 'studenthub-comptes'
 
 // ---------- Comptes utilisateurs (sauvegardés comme les étudiants) ----------
 function chargerComptes() {
   try {
-    const texte = localStorage.getItem(CLE_COMPTES)
+    const texte = localStorage.getItem(CLES.comptes)
     if (texte === null) return utilisateursParDefaut
     const donnees = JSON.parse(texte)
     return Array.isArray(donnees) ? donnees : utilisateursParDefaut
@@ -48,14 +59,14 @@ const comptes = ref(chargerComptes())
 let prochainIdCompte = Math.max(0, ...comptes.value.map((c) => c.id)) + 1
 
 watch(comptes, (valeur) => {
-  localStorage.setItem(CLE_COMPTES, JSON.stringify(valeur))
+  localStorage.setItem(CLES.comptes, JSON.stringify(valeur))
 }, { deep: true })
 
 // ---------- Connexion et rôles ----------
 // Utilisateur connecté : null = personne (on affiche la page de connexion)
 function chargerSession() {
   try {
-    const session = JSON.parse(localStorage.getItem(CLE_SESSION))
+    const session = JSON.parse(localStorage.getItem(CLES.session))
     // Si le compte a été supprimé entre-temps, la session n'est plus valable
     return session && comptes.value.some((c) => c.id === session.id) ? session : null
   } catch {
@@ -68,17 +79,18 @@ const utilisateur = ref(chargerSession())
 // La session survit au rechargement de la page
 watch(utilisateur, (valeur) => {
   if (valeur) {
-    localStorage.setItem(CLE_SESSION, JSON.stringify(valeur))
+    localStorage.setItem(CLES.session, JSON.stringify(valeur))
   } else {
-    localStorage.removeItem(CLE_SESSION)
+    localStorage.removeItem(CLES.session)
   }
-})
+}, { deep: true })
 
 // Rôle calculé à partir de l'utilisateur (valeur dérivée)
 const estAdmin = computed(() => utilisateur.value !== null && utilisateur.value.role === 'admin')
 
-// Partagé avec les composants qui doivent cacher des actions (StudentItem…)
+// Partagés avec les composants qui en ont besoin
 provide('estAdmin', estAdmin)
+provide('utilisateur', utilisateur)
 
 const connecter = (compte) => {
   utilisateur.value = compte
@@ -87,7 +99,8 @@ const connecter = (compte) => {
 
 const deconnecter = () => {
   utilisateur.value = null
-  etudiantSelectionne.value = null
+  idSelectionne.value = null
+  idEdition.value = null
 }
 
 // Ajouter un compte dans la liste (retourne le compte créé)
@@ -115,19 +128,11 @@ const supprimerCompte = (id) => {
   comptes.value = comptes.value.filter((c) => c.id !== id)
 }
 
-// Données d'exemple utilisées au tout premier lancement
-const etudiantsParDefaut = [
-  { id: 1, nom: 'Ahmed Ben Ali', specialite: 'Génie Logiciel', niveau: 'L3', moyenne: 14.5 },
-  { id: 2, nom: 'Sarra Trabelsi', specialite: 'Informatique', niveau: 'L2', moyenne: 16.25 },
-  { id: 3, nom: 'Mohamed Jaziri', specialite: 'Réseaux', niveau: 'L3', moyenne: 9.5 },
-  { id: 4, nom: 'Ines Mansouri', specialite: 'Multimédia', niveau: 'L1', moyenne: 12 },
-  { id: 5, nom: 'Youssef Hammami', specialite: 'Génie Logiciel', niveau: 'M1', moyenne: 8.75 }
-]
-
+// ---------- Étudiants (persistance TP4 – partie 2) ----------
 // Charger les étudiants sauvegardés (en gérant un JSON invalide)
 function chargerEtudiants() {
   try {
-    const texte = localStorage.getItem(CLE_ETUDIANTS)
+    const texte = localStorage.getItem(CLES.etudiants)
     if (texte === null) return etudiantsParDefaut // rien de sauvegardé
     const donnees = JSON.parse(texte)
     return Array.isArray(donnees) ? donnees : etudiantsParDefaut
@@ -144,32 +149,89 @@ let prochainId = Math.max(0, ...etudiants.value.map((e) => e.id)) + 1
 
 // Sauvegarder à chaque modification (deep : surveille aussi les push / changements internes)
 watch(etudiants, (valeur) => {
-  localStorage.setItem(CLE_ETUDIANTS, JSON.stringify(valeur))
+  localStorage.setItem(CLES.etudiants, JSON.stringify(valeur))
 }, { deep: true })
 
+// ---------- Autres modules : même principe, regroupé dans listeSauvegardee() ----------
+const cours = listeSauvegardee(CLES.cours, coursParDefaut)
+const notes = listeSauvegardee(CLES.notes, notesParDefaut)
+const absences = listeSauvegardee(CLES.absences, absencesParDefaut)
+const seances = listeSauvegardee(CLES.seances, seancesParDefaut)
+const annonces = listeSauvegardee(CLES.annonces, annoncesParDefaut)
+
+// ---------- Moyenne calculée à partir des notes ----------
+// Moyenne pondérée par les coefficients des cours.
+// Si l'étudiant n'a encore aucune note, on garde sa moyenne initiale.
+function moyenneDe(etudiant) {
+  const sesNotes = notes.value.filter((n) => n.etudiantId === etudiant.id)
+  if (sesNotes.length === 0) return etudiant.moyenne
+
+  let somme = 0
+  let totalCoefficients = 0
+  for (const n of sesNotes) {
+    const c = cours.value.find((x) => x.id === n.coursId)
+    const coefficient = c ? c.coefficient : 1
+    somme += n.note * coefficient
+    totalCoefficients += coefficient
+  }
+  return Math.round((somme / totalCoefficients) * 100) / 100
+}
+
+// Les étudiants avec leur moyenne à jour (c'est cette liste qu'on affiche partout)
+const etudiantsCalcules = computed(() =>
+  etudiants.value.map((e) => ({ ...e, moyenne: moyenneDe(e) }))
+)
+
 // Thème partagé avec provide/inject (TP3 – exercice 4), lui aussi sauvegardé
-const theme = ref(localStorage.getItem(CLE_THEME) === 'sombre' ? 'sombre' : 'clair')
+const theme = ref(localStorage.getItem(CLES.theme) === 'sombre' ? 'sombre' : 'clair')
 provide('theme', theme)
 
 watch(theme, (valeur) => {
-  localStorage.setItem(CLE_THEME, valeur)
+  localStorage.setItem(CLES.theme, valeur)
 })
 
-// Étudiant affiché dans la fiche détaillée (null = aucune fiche)
-const etudiantSelectionne = ref(null)
+// ---------- Fiche détaillée et modification ----------
+const idSelectionne = ref(null) // étudiant affiché dans la fiche
+const idEdition = ref(null) // étudiant en cours de modification
+
+const etudiantSelectionne = computed(() =>
+  etudiantsCalcules.value.find((e) => e.id === idSelectionne.value) || null
+)
+
+// Pour le formulaire on utilise l'étudiant d'origine (avec sa moyenne initiale)
+const etudiantEnEdition = computed(() =>
+  etudiants.value.find((e) => e.id === idEdition.value) || null
+)
+
+// Relevé de notes de l'étudiant sélectionné (pour la fiche)
+const releveSelection = computed(() => {
+  if (!etudiantSelectionne.value) return []
+  return notes.value
+    .filter((n) => n.etudiantId === etudiantSelectionne.value.id)
+    .map((n) => {
+      const c = cours.value.find((x) => x.id === n.coursId)
+      return { id: n.id, matiere: c ? c.nom : 'Cours supprimé', coefficient: c ? c.coefficient : 1, note: n.note }
+    })
+})
+
+const absencesSelection = computed(() =>
+  etudiantSelectionne.value
+    ? absences.value.filter((a) => a.etudiantId === etudiantSelectionne.value.id).length
+    : 0
+)
 
 // ---------- Statistiques calculées (computed) ----------
-const totalEtudiants = computed(() => etudiants.value.length)
+const totalEtudiants = computed(() => etudiantsCalcules.value.length)
 
-const nombreAdmis = computed(() => etudiants.value.filter((e) => e.moyenne >= 10).length)
+const nombreAdmis = computed(() => etudiantsCalcules.value.filter((e) => e.moyenne >= 10).length)
 
 // Valeur dérivée : on ne l'enregistre pas séparément (TP4 – partie 1)
 const nombreAjournes = computed(() => totalEtudiants.value - nombreAdmis.value)
 
 const moyenneGenerale = computed(() => {
-  if (etudiants.value.length === 0) return 0
-  const somme = etudiants.value.reduce((total, e) => total + e.moyenne, 0)
-  return (somme / etudiants.value.length).toFixed(2)
+  if (etudiantsCalcules.value.length === 0) return 0
+  const somme = etudiantsCalcules.value.reduce((total, e) => total + e.moyenne, 0)
+  return (somme / etudiantsCalcules.value.length).toFixed(2)
 })
 
 // On fournit les statistiques aux composants descendants
@@ -201,9 +263,10 @@ onUnmounted(() => {
   window.removeEventListener('offline', actualiserReseau)
 })
 
-// ---------- Fonctions appelées par les événements (emit) ----------
+// ---------- Fonctions du module étudiants (appelées par emit) ----------
 const changerVue = (vue) => {
   vueActive.value = vue
+  idEdition.value = null
 }
 
 const ajouterEtudiant = (etudiant) => {
@@ -211,17 +274,132 @@ const ajouterEtudiant = (etudiant) => {
   etudiants.value.push({ id: prochainId++, ...etudiant })
 }
 
+const commencerModification = (id) => {
+  idEdition.value = id
+  idSelectionne.value = null
+}
+
+const modifierEtudiant = (donnees) => {
+  if (!estAdmin.value) return
+  const etudiant = etudiants.value.find((e) => e.id === donnees.id)
+  if (etudiant) {
+    Object.assign(etudiant, donnees) // modifie l'objet existant (le watch deep sauvegarde)
+  }
+  idEdition.value = null
+}
+
 const supprimerEtudiant = (id) => {
   if (!estAdmin.value) return // seul l'admin peut supprimer
   etudiants.value = etudiants.value.filter((e) => e.id !== id)
-  if (etudiantSelectionne.value && etudiantSelectionne.value.id === id) {
-    etudiantSelectionne.value = null
-  }
+  // On supprime aussi ses notes et ses absences
+  notes.value = notes.value.filter((n) => n.etudiantId !== id)
+  absences.value = absences.value.filter((a) => a.etudiantId !== id)
+  if (idSelectionne.value === id) idSelectionne.value = null
+  if (idEdition.value === id) idEdition.value = null
 }
 
-const selectionnerEtudiant = (etudiant) => {
-  etudiantSelectionne.value = etudiant
+const selectionnerEtudiant = (id) => {
+  idSelectionne.value = id
 }
+
+// ---------- Données et actions partagées avec les autres modules ----------
+// TP3 : "on peut fournir une fonction de modification plutôt que permettre une mutation directe"
+provide('donnees', {
+  etudiants: etudiantsCalcules,
+  cours,
+  notes,
+  absences,
+  seances,
+  annonces
+})
+
+provide('actions', {
+  // Cours
+  ajouterCours(donnees) {
+    if (!estAdmin.value) return
+    cours.value.push({ id: nouvelId(cours.value), ...donnees })
+  },
+  supprimerCours(id) {
+    if (!estAdmin.value) return
+    cours.value = cours.value.filter((c) => c.id !== id)
+    notes.value = notes.value.filter((n) => n.coursId !== id)
+    absences.value = absences.value.filter((a) => a.coursId !== id)
+    seances.value = seances.value.filter((s) => s.coursId !== id)
+  },
+
+  // Notes : valeur null = effacer la note
+  enregistrerNote(etudiantId, coursId, valeur) {
+    if (!estAdmin.value) return
+    const existante = notes.value.find((n) => n.etudiantId === etudiantId && n.coursId === coursId)
+    if (valeur === null) {
+      notes.value = notes.value.filter((n) => n !== existante)
+    } else if (existante) {
+      existante.note = valeur
+    } else {
+      notes.value.push({ id: nouvelId(notes.value), etudiantId, coursId, note: valeur })
+    }
+  },
+
+  // Absences
+  ajouterAbsence(donnees) {
+    if (!estAdmin.value) return
+    absences.value.push({ id: nouvelId(absences.value), ...donnees })
+  },
+  basculerJustification(id) {
+    if (!estAdmin.value) return
+    const absence = absences.value.find((a) => a.id === id)
+    if (absence) absence.justifiee = !absence.justifiee
+  },
+  supprimerAbsence(id) {
+    if (!estAdmin.value) return
+    absences.value = absences.value.filter((a) => a.id !== id)
+  },
+
+  // Emploi du temps
+  ajouterSeance(donnees) {
+    if (!estAdmin.value) return
+    seances.value.push({ id: nouvelId(seances.value), ...donnees })
+  },
+  supprimerSeance(id) {
+    if (!estAdmin.value) return
+    seances.value = seances.value.filter((s) => s.id !== id)
+  },
+
+  // Annonces (la date est celle du jour)
+  ajouterAnnonce(donnees) {
+    if (!estAdmin.value) return
+    annonces.value.push({ id: nouvelId(annonces.value), date: aujourdhui(), ...donnees })
+  },
+  supprimerAnnonce(id) {
+    if (!estAdmin.value) return
+    annonces.value = annonces.value.filter((a) => a.id !== id)
+  },
+
+  // Profil : ces fonctions retournent un message d'erreur, ou '' si tout va bien
+  modifierNom(nom) {
+    if (!nom.trim()) return 'Le nom ne peut pas être vide.'
+    const compte = comptes.value.find((c) => c.id === utilisateur.value.id)
+    if (compte) compte.nom = nom.trim()
+    utilisateur.value.nom = nom.trim()
+    return ''
+  },
+  changerMotDePasse(ancien, nouveau) {
+    const compte = comptes.value.find((c) => c.id === utilisateur.value.id)
+    if (!compte || compte.motDePasse !== ancien) return 'Le mot de passe actuel est incorrect.'
+    if (nouveau.length < 6) return 'Le nouveau mot de passe doit contenir au moins 6 caractères.'
+    compte.motDePasse = nouveau
+    return ''
+  },
+
+  // Remettre les données d'exemple (on garde le thème et la session)
+  reinitialiser() {
+    if (!estAdmin.value) return
+    for (const cle of Object.values(CLES)) {
+      if (cle !== CLES.theme && cle !== CLES.session) localStorage.removeItem(cle)
+    }
+    location.reload()
+  }
+})
 </script>
 
 <template>
@@ -249,25 +427,31 @@ const selectionnerEtudiant = (etudiant) => {
         />
 
         <main class="main">
-          <!-- Vue 1 : Tableau de bord -->
+          <!-- Tableau de bord -->
           <Dashboard
             v-if="vueActive === 'dashboard'"
-            :etudiants="etudiants"
+            :etudiants="etudiantsCalcules"
             @changer-vue="changerVue"
           />
 
-          <!-- Vue 2 : Gestion des étudiants -->
+          <!-- Gestion des étudiants -->
           <section v-else-if="vueActive === 'etudiants'">
             <h1 class="page-titre">{{ estAdmin ? 'Gestion des étudiants' : 'Liste des étudiants' }}</h1>
-            <p v-if="estAdmin" class="page-sous-titre">Ajoutez, recherchez et consultez les étudiants inscrits.</p>
+            <p v-if="estAdmin" class="page-sous-titre">Ajoutez, modifiez, recherchez et consultez les étudiants inscrits.</p>
             <p v-else class="page-sous-titre">Consultation uniquement : seul l'administrateur peut modifier la liste.</p>
 
             <StudentStats />
 
-            <div class="grille-etudiants" :class="{ 'sans-formulaire': !estAdmin && !etudiantSelectionne }">
-              <div v-if="estAdmin || etudiantSelectionne" class="colonne">
-                <!-- Le formulaire n'existe que pour l'admin -->
-                <StudentForm v-if="estAdmin" @ajouter-etudiant="ajouterEtudiant" />
+            <div class="grille-page" :class="{ pleine: !estAdmin && !etudiantSelectionne }">
+              <div v-if="estAdmin || etudiantSelectionne" class="pile">
+                <!-- Le formulaire n'existe que pour l'admin (ajout ou modification) -->
+                <StudentForm
+                  v-if="estAdmin"
+                  :etudiant="etudiantEnEdition"
+                  @ajouter-etudiant="ajouterEtudiant"
+                  @modifier-etudiant="modifierEtudiant"
+                  @annuler="idEdition = null"
+                />
 
                 <StudentCard
                   v-if="etudiantSelectionne"
@@ -275,19 +459,30 @@ const selectionnerEtudiant = (etudiant) => {
                   :niveau="etudiantSelectionne.niveau"
                   :specialite="etudiantSelectionne.specialite"
                   :moyenne="etudiantSelectionne.moyenne"
-                  @fermer="etudiantSelectionne = null"
+                  :releve="releveSelection"
+                  :nombre-absences="absencesSelection"
+                  @fermer="idSelectionne = null"
                 />
               </div>
 
               <StudentList
-                :etudiants="etudiants"
+                :etudiants="etudiantsCalcules"
                 @supprimer-etudiant="supprimerEtudiant"
                 @selectionner-etudiant="selectionnerEtudiant"
+                @modifier-etudiant="commencerModification"
               />
             </div>
           </section>
 
-          <!-- Vue 3 : Utilisateurs (administrateur uniquement) -->
+          <!-- Autres modules -->
+          <CoursPage v-else-if="vueActive === 'cours'" />
+          <NotesPage v-else-if="vueActive === 'notes'" />
+          <AbsencesPage v-else-if="vueActive === 'absences'" />
+          <EmploiPage v-else-if="vueActive === 'emploi'" />
+          <AnnoncesPage v-else-if="vueActive === 'annonces'" />
+          <ProfilPage v-else-if="vueActive === 'profil'" />
+
+          <!-- Utilisateurs (administrateur uniquement) -->
           <UserManager
             v-else-if="vueActive === 'utilisateurs' && estAdmin"
             :comptes="comptes"
@@ -306,7 +501,7 @@ const selectionnerEtudiant = (etudiant) => {
 <style scoped>
 .app {
   display: grid;
-  grid-template-columns: 250px 1fr;
+  grid-template-columns: 250px minmax(0, 1fr);
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
@@ -328,34 +523,10 @@ const selectionnerEtudiant = (etudiant) => {
   padding: 28px;
 }
 
-.grille-etudiants {
-  display: grid;
-  grid-template-columns: 340px 1fr;
-  gap: 20px;
-  align-items: start;
-}
-
-.grille-etudiants.sans-formulaire {
-  grid-template-columns: 1fr;
-}
-
-.colonne {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-/* Tablette */
-@media (max-width: 1100px) {
-  .grille-etudiants {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* Tablette et mobile : la sidebar passe en haut */
 @media (max-width: 900px) {
   .app {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

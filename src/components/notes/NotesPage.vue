@@ -1,0 +1,242 @@
+<script setup>
+import { ref, computed, inject } from 'vue'
+import Panel from '../commun/Panel.vue'
+
+// Données et actions partagées par App.vue (provide / inject)
+const { cours, etudiants, notes } = inject('donnees')
+const actions = inject('actions')
+const estAdmin = inject('estAdmin')
+
+// Cours choisi dans la liste déroulante (v-model)
+const coursChoisiId = ref(cours.value.length > 0 ? cours.value[0].id : null)
+const message = ref('')
+
+const coursChoisi = computed(() => cours.value.find((c) => c.id === coursChoisiId.value) || null)
+
+// Les étudiants inscrits = ceux du même niveau que le cours
+const lignes = computed(() => {
+  if (!coursChoisi.value) return []
+  return etudiants.value
+    .filter((e) => e.niveau === coursChoisi.value.niveau)
+    .map((e) => {
+      const note = notes.value.find((n) => n.etudiantId === e.id && n.coursId === coursChoisi.value.id)
+      return { etudiant: e, note: note ? note.note : null }
+    })
+})
+
+// Statistiques de la matière (valeurs dérivées)
+const notesSaisies = computed(() => lignes.value.filter((l) => l.note !== null).map((l) => l.note))
+
+const stats = computed(() => {
+  const liste = notesSaisies.value
+  if (liste.length === 0) return null
+  const somme = liste.reduce((total, n) => total + n, 0)
+  return {
+    moyenne: (somme / liste.length).toFixed(2),
+    min: Math.min(...liste),
+    max: Math.max(...liste),
+    reussite: Math.round((liste.filter((n) => n >= 10).length / liste.length) * 100)
+  }
+})
+
+// Mention selon la note
+const mention = (note) => {
+  if (note === null) return { texte: 'Non saisie', classe: '' }
+  if (note >= 16) return { texte: 'Très bien', classe: 'badge-succes' }
+  if (note >= 14) return { texte: 'Bien', classe: 'badge-succes' }
+  if (note >= 12) return { texte: 'Assez bien', classe: 'badge-info' }
+  if (note >= 10) return { texte: 'Passable', classe: 'badge-alerte' }
+  return { texte: 'Ajourné', classe: 'badge-danger' }
+}
+
+// Enregistrement d'une note quand l'admin quitte le champ (événement change)
+const enregistrer = (ligne, evenement) => {
+  const texte = evenement.target.value.trim()
+  message.value = ''
+
+  if (texte === '') {
+    actions.enregistrerNote(ligne.etudiant.id, coursChoisi.value.id, null) // efface la note
+    return
+  }
+
+  const valeur = Number(texte.replace(',', '.'))
+  if (Number.isNaN(valeur) || valeur < 0 || valeur > 20) {
+    message.value = `Note invalide pour ${ligne.etudiant.nom} : elle doit être entre 0 et 20.`
+    evenement.target.value = ligne.note === null ? '' : ligne.note // on remet l'ancienne valeur
+    return
+  }
+
+  actions.enregistrerNote(ligne.etudiant.id, coursChoisi.value.id, valeur)
+}
+
+// Classement général : tous les étudiants triés par moyenne (calculée dans App.vue)
+const classement = computed(() =>
+  [...etudiants.value].sort((a, b) => b.moyenne - a.moyenne)
+)
+</script>
+
+<template>
+  <section>
+    <h1 class="page-titre">Notes et résultats</h1>
+    <p v-if="estAdmin" class="page-sous-titre">Choisissez une matière puis saisissez les notes (sur 20). Laissez vide pour effacer une note.</p>
+    <p v-else class="page-sous-titre">Consultez les notes par matière et le classement général.</p>
+
+    <div class="pile">
+      <Panel>
+        <template #titre>📝 Notes par matière</template>
+        <template #actions>
+          <select v-model="coursChoisiId" class="champ choix-cours" aria-label="Choisir une matière">
+            <option v-for="c in cours" :key="c.id" :value="c.id">{{ c.niveau }} · {{ c.nom }}</option>
+          </select>
+        </template>
+
+        <p v-if="!coursChoisi" class="vide">Aucun cours disponible. Ajoutez d'abord un cours.</p>
+
+        <template v-else>
+          <div class="resume">
+            <div><span>Enseignant</span><strong>{{ coursChoisi.enseignant }}</strong></div>
+            <div><span>Coefficient</span><strong>{{ coursChoisi.coefficient }}</strong></div>
+            <div><span>Notes saisies</span><strong>{{ notesSaisies.length }} / {{ lignes.length }}</strong></div>
+            <div><span>Moyenne</span><strong>{{ stats ? stats.moyenne : '—' }}</strong></div>
+            <div><span>Min / Max</span><strong>{{ stats ? `${stats.min} / ${stats.max}` : '—' }}</strong></div>
+            <div><span>Réussite</span><strong>{{ stats ? `${stats.reussite} %` : '—' }}</strong></div>
+          </div>
+
+          <p v-if="message" class="message message-erreur">{{ message }}</p>
+
+          <p v-if="lignes.length === 0" class="vide">Aucun étudiant inscrit en {{ coursChoisi.niveau }}.</p>
+
+          <div v-else class="table-conteneur">
+            <table class="tableau">
+              <thead>
+                <tr>
+                  <th>Étudiant</th>
+                  <th>Note / 20</th>
+                  <th>Mention</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="ligne in lignes" :key="ligne.etudiant.id">
+                  <td><strong>{{ ligne.etudiant.nom }}</strong></td>
+                  <td>
+                    <!-- :key force Vue à recréer le champ quand on change de matière -->
+                    <input
+                      v-if="estAdmin"
+                      :key="`${coursChoisi.id}-${ligne.etudiant.id}`"
+                      :value="ligne.note === null ? '' : ligne.note"
+                      class="champ champ-note"
+                      inputmode="decimal"
+                      placeholder="—"
+                      :aria-label="`Note de ${ligne.etudiant.nom}`"
+                      @change="enregistrer(ligne, $event)"
+                    >
+                    <strong v-else>{{ ligne.note === null ? '—' : ligne.note }}</strong>
+                  </td>
+                  <td>
+                    <span v-if="ligne.note !== null" class="badge" :class="mention(ligne.note).classe">
+                      {{ mention(ligne.note).texte }}
+                    </span>
+                    <span v-else class="non-saisie">Non saisie</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+      </Panel>
+
+      <Panel>
+        <template #titre>🏆 Classement général</template>
+
+        <div class="table-conteneur">
+          <table class="tableau">
+            <thead>
+              <tr>
+                <th>Rang</th>
+                <th>Étudiant</th>
+                <th>Niveau</th>
+                <th>Moyenne</th>
+                <th>Statut</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(e, index) in classement" :key="e.id">
+                <td><span class="rang">{{ index + 1 }}</span></td>
+                <td><strong>{{ e.nom }}</strong></td>
+                <td>{{ e.niveau }}</td>
+                <td><strong>{{ e.moyenne }}</strong> / 20</td>
+                <td>
+                  <span v-if="e.moyenne >= 10" class="badge badge-succes">Admis</span>
+                  <span v-else class="badge badge-danger">Ajourné</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.choix-cours {
+  width: auto;
+  max-width: 100%;
+  min-width: 260px;
+}
+
+.resume {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.resume div {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.resume span {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.resume strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.champ-note {
+  width: 90px;
+  padding: 6px 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.non-saisie {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.rang {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+@media (max-width: 600px) {
+  .choix-cours {
+    min-width: 0;
+    width: 100%;
+  }
+}
+</style>

@@ -6,7 +6,16 @@ const props = defineProps({
   nom: String,
   niveau: String,
   specialite: String,
-  moyenne: Number
+  moyenne: Number,
+  // Relevé de notes : [{ id, matiere, coefficient, note }]
+  releve: {
+    type: Array,
+    default: () => []
+  },
+  nombreAbsences: {
+    type: Number,
+    default: 0
+  }
 })
 
 const emit = defineEmits(['fermer'])
@@ -35,6 +44,16 @@ const emit = defineEmits(['fermer'])
         <span>Statut</span>
         <span v-if="props.moyenne >= 10" class="badge badge-succes">Admis</span>
         <span v-else class="badge badge-danger">Ajourné</span>
+      </li>
+      <li><span>Absences</span><strong>{{ props.nombreAbsences }}</strong></li>
+    </ul>
+
+    <h4 class="releve-titre">Relevé de notes</h4>
+    <p v-if="props.releve.length === 0" class="releve-vide">Aucune note pour le moment (moyenne initiale utilisée).</p>
+    <ul v-else class="releve">
+      <li v-for="ligne in props.releve" :key="ligne.id">
+        <span>{{ ligne.matiere }} <small>coef. {{ ligne.coefficient }}</small></span>
+        <strong :class="ligne.note >= 10 ? 'ok' : 'ko'">{{ ligne.note }}</strong>
       </li>
     </ul>
   </Panel>
@@ -95,5 +114,40 @@ const emit = defineEmits(['fermer'])
 
 .infos li span:first-child {
   color: var(--muted);
+}
+
+.releve-titre {
+  margin: 16px 0 8px;
+  font-size: 0.9rem;
+}
+
+.releve-vide {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.releve {
+  list-style: none;
+}
+
+.releve li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  font-size: 0.88rem;
+  border-top: 1px dashed var(--border);
+}
+
+.releve small {
+  color: var(--muted);
+}
+
+.ok {
+  color: var(--success);
+}
+
+.ko {
+  color: var(--danger);
 }
 </style>
