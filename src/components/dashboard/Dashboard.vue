@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, inject } from 'vue'
 import StudentStats from '../etudiants/StudentStats.vue'
 import Panel from '../commun/Panel.vue'
 
@@ -10,6 +10,9 @@ const props = defineProps({
 
 // Événement pour demander à App.vue d'afficher une autre vue
 const emit = defineEmits(['changer-vue'])
+
+// Rôle de l'utilisateur connecté (fourni par App.vue)
+const estAdmin = inject('estAdmin')
 
 // Variables réactives (TP2)
 const afficherMessage = ref(true)
@@ -34,7 +37,9 @@ const derniersEtudiants = computed(() => props.etudiants.slice(-3).reverse())
         <p>Gérez vos étudiants, suivez leurs résultats et consultez les annonces au même endroit.</p>
       </div>
       <div class="banniere-actions">
-        <button class="btn btn-blanc" @click="emit('changer-vue', 'etudiants')">Gérer les étudiants</button>
+        <button class="btn btn-blanc" @click="emit('changer-vue', 'etudiants')">
+          {{ estAdmin ? 'Gérer les étudiants' : 'Voir les étudiants' }}
+        </button>
         <button class="btn-fermer" title="Fermer" @click="afficherMessage = false">✕</button>
       </div>
     </div>

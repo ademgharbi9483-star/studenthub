@@ -1,6 +1,9 @@
 <script setup>
 import { ref, computed, provide, watch, watchEffect, onMounted, onUnmounted } from 'vue'
 
+// Connexion
+import LoginPage from './components/auth/LoginPage.vue'
+
 // Composants de mise en page
 import Header from './components/layout/Header.vue'
 import Footer from './components/layout/Footer.vue'
@@ -24,6 +27,44 @@ const vueActive = ref('dashboard')
 // ---------- Persistance avec localStorage (TP4 – partie 2) ----------
 const CLE_ETUDIANTS = 'studenthub-etudiants'
 const CLE_THEME = 'studenthub-theme'
+const CLE_SESSION = 'studenthub-session'
+
+// ---------- Connexion et rôles ----------
+// Utilisateur connecté : null = personne (on affiche la page de connexion)
+function chargerSession() {
+  try {
+    return JSON.parse(localStorage.getItem(CLE_SESSION))
+  } catch {
+    return null
+  }
+}
+
+const utilisateur = ref(chargerSession())
+
+// La session survit au rechargement de la page
+watch(utilisateur, (valeur) => {
+  if (valeur) {
+    localStorage.setItem(CLE_SESSION, JSON.stringify(valeur))
+  } else {
+    localStorage.removeItem(CLE_SESSION)
+  }
+})
+
+// Rôle calculé à partir de l'utilisateur (valeur dérivée)
+const estAdmin = computed(() => utilisateur.value !== null && utilisateur.value.role === 'admin')
+
+// Partagé avec les composants qui doivent cacher des actions (StudentItem…)
+provide('estAdmin', estAdmin)
+
+const connecter = (compte) => {
+  utilisateur.value = compte
+  vueActive.value = 'dashboard'
+}
+
+const deconnecter = () => {
+  utilisateur.value = null
+  etudiantSelectionne.value = null
+}
 
 // Données d'exemple utilisées au tout premier lancement
 const etudiantsParDefaut = [
@@ -117,10 +158,12 @@ const changerVue = (vue) => {
 }
 
 const ajouterEtudiant = (etudiant) => {
+  if (!estAdmin.value) return // seul l'admin peut ajouter
   etudiants.value.push({ id: prochainId++, ...etudiant })
 }
 
 const supprimerEtudiant = (id) => {
+  if (!estAdmin.value) return // seul l'admin peut supprimer
   etudiants.value = etudiants.value.filter((e) => e.id !== id)
   if (etudiantSelectionne.value && etudiantSelectionne.value.id === id) {
     etudiantSelectionne.value = null
@@ -133,53 +176,67 @@ const selectionnerEtudiant = (etudiant) => {
 </script>
 
 <template>
-  <!-- :class="theme" ajoute la classe "clair" ou "sombre" -->
-  <div class="app" :class="theme">
-    <Sidebar :vue-active="vueActive" @changer-vue="changerVue" />
+  <!-- :class ajoute "clair"/"sombre", et "sans-session" quand personne n'est connecté -->
+  <div class="app" :class="[theme, { 'sans-session': !utilisateur }]">
 
-    <div class="contenu">
-      <Header :titre="titre" :en-ligne="enLigne" />
+    <!-- Personne n'est connecté : page de connexion -->
+    <LoginPage v-if="!utilisateur" @connexion="connecter" />
 
-      <main class="main">
-        <!-- Vue 1 : Tableau de bord -->
-        <Dashboard
-          v-if="vueActive === 'dashboard'"
-          :etudiants="etudiants"
-          @changer-vue="changerVue"
+    <!-- Utilisateur connecté : l'application -->
+    <template v-else>
+      <Sidebar :vue-active="vueActive" @changer-vue="changerVue" />
+
+      <div class="contenu">
+        <Header
+          :titre="titre"
+          :en-ligne="enLigne"
+          :utilisateur="utilisateur"
+          @deconnexion="deconnecter"
         />
 
-        <!-- Vue 2 : Gestion des étudiants -->
-        <section v-else-if="vueActive === 'etudiants'">
-          <h1 class="page-titre">Gestion des étudiants</h1>
-          <p class="page-sous-titre">Ajoutez, recherchez et consultez les étudiants inscrits.</p>
+        <main class="main">
+          <!-- Vue 1 : Tableau de bord -->
+          <Dashboard
+            v-if="vueActive === 'dashboard'"
+            :etudiants="etudiants"
+            @changer-vue="changerVue"
+          />
 
-          <StudentStats />
+          <!-- Vue 2 : Gestion des étudiants -->
+          <section v-else-if="vueActive === 'etudiants'">
+            <h1 class="page-titre">{{ estAdmin ? 'Gestion des étudiants' : 'Liste des étudiants' }}</h1>
+            <p v-if="estAdmin" class="page-sous-titre">Ajoutez, recherchez et consultez les étudiants inscrits.</p>
+            <p v-else class="page-sous-titre">Consultation uniquement : seul l'administrateur peut modifier la liste.</p>
 
-          <div class="grille-etudiants">
-            <div class="colonne">
-              <StudentForm @ajouter-etudiant="ajouterEtudiant" />
+            <StudentStats />
 
-              <StudentCard
-                v-if="etudiantSelectionne"
-                :nom="etudiantSelectionne.nom"
-                :niveau="etudiantSelectionne.niveau"
-                :specialite="etudiantSelectionne.specialite"
-                :moyenne="etudiantSelectionne.moyenne"
-                @fermer="etudiantSelectionne = null"
+            <div class="grille-etudiants" :class="{ 'sans-formulaire': !estAdmin && !etudiantSelectionne }">
+              <div v-if="estAdmin || etudiantSelectionne" class="colonne">
+                <!-- Le formulaire n'existe que pour l'admin -->
+                <StudentForm v-if="estAdmin" @ajouter-etudiant="ajouterEtudiant" />
+
+                <StudentCard
+                  v-if="etudiantSelectionne"
+                  :nom="etudiantSelectionne.nom"
+                  :niveau="etudiantSelectionne.niveau"
+                  :specialite="etudiantSelectionne.specialite"
+                  :moyenne="etudiantSelectionne.moyenne"
+                  @fermer="etudiantSelectionne = null"
+                />
+              </div>
+
+              <StudentList
+                :etudiants="etudiants"
+                @supprimer-etudiant="supprimerEtudiant"
+                @selectionner-etudiant="selectionnerEtudiant"
               />
             </div>
+          </section>
+        </main>
 
-            <StudentList
-              :etudiants="etudiants"
-              @supprimer-etudiant="supprimerEtudiant"
-              @selectionner-etudiant="selectionnerEtudiant"
-            />
-          </div>
-        </section>
-      </main>
-
-      <Footer />
-    </div>
+        <Footer />
+      </div>
+    </template>
   </div>
 </template>
 
@@ -190,6 +247,11 @@ const selectionnerEtudiant = (etudiant) => {
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
+}
+
+/* Page de connexion : pas de grille sidebar | contenu */
+.app.sans-session {
+  display: block;
 }
 
 .contenu {
@@ -208,6 +270,10 @@ const selectionnerEtudiant = (etudiant) => {
   grid-template-columns: 340px 1fr;
   gap: 20px;
   align-items: start;
+}
+
+.grille-etudiants.sans-formulaire {
+  grid-template-columns: 1fr;
 }
 
 .colonne {

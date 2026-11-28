@@ -1,4 +1,9 @@
 <script setup>
+import { inject } from 'vue'
+
+// Rôle fourni par App.vue (provide/inject) : seul l'admin voit "Supprimer"
+const estAdmin = inject('estAdmin')
+
 // Prop : un seul étudiant, envoyé par StudentList.vue
 const props = defineProps({
   etudiant: Object
@@ -31,7 +36,7 @@ const confirmerSuppression = () => {
     </td>
     <td class="actions">
       <button class="btn btn-secondaire" @click="emit('selectionner')">Détails</button>
-      <button class="btn btn-danger" @click="confirmerSuppression">Supprimer</button>
+      <button v-if="estAdmin" class="btn btn-danger" @click="confirmerSuppression">Supprimer</button>
     </td>
   </tr>
 </template>

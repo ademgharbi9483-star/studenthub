@@ -1,15 +1,16 @@
 <script setup>
-import { ref } from 'vue'
 import ThemeSelector from './ThemeSelector.vue'
+import { libellesRoles } from '../../data/utilisateurs.js'
 
-// Prop reçue du parent (App.vue) : le titre de l'application
+// Props reçues du parent (App.vue)
 defineProps({
   titre: String,
-  enLigne: Boolean // état du réseau, géré dans App.vue avec onMounted (TP4)
+  enLigne: Boolean, // état du réseau, géré dans App.vue avec onMounted (TP4)
+  utilisateur: Object // { nom, email, role } de la personne connectée
 })
 
-// Variable réactive locale : l'utilisateur est-il connecté ? (TP2)
-const connecte = ref(false)
+// Le Header ne déconnecte pas lui-même : il prévient App.vue
+const emit = defineEmits(['deconnexion'])
 </script>
 
 <template>
@@ -26,13 +27,15 @@ const connecte = ref(false)
       <ThemeSelector />
 
       <div class="utilisateur">
-        <!-- v-if / v-else : un seul des deux messages existe dans le DOM -->
-        <span v-if="connecte" class="statut statut-on">● Connecté : Admin</span>
-        <span v-else class="statut statut-off">● Non connecté</span>
+        <span class="avatar">{{ utilisateur.nom.charAt(0) }}</span>
+        <div class="identite">
+          <strong>{{ utilisateur.nom }}</strong>
+          <!-- Le badge change selon le rôle -->
+          <span v-if="utilisateur.role === 'admin'" class="role role-admin">{{ libellesRoles.admin }}</span>
+          <span v-else class="role role-etudiant">{{ libellesRoles[utilisateur.role] }}</span>
+        </div>
 
-        <button class="btn btn-secondaire" @click="connecte = !connecte">
-          {{ connecte ? 'Déconnexion' : 'Connexion' }}
-        </button>
+        <button class="btn btn-secondaire" @click="emit('deconnexion')">Déconnexion</button>
       </div>
     </div>
   </header>
@@ -90,16 +93,35 @@ const connecte = ref(false)
   color: var(--danger);
 }
 
-.statut {
-  font-size: 0.85rem;
+.avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.identite {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  font-size: 0.88rem;
+}
+
+.role {
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
-.statut-on {
-  color: var(--success);
+.role-admin {
+  color: var(--primary);
 }
 
-.statut-off {
-  color: var(--muted);
+.role-etudiant {
+  color: var(--warning);
 }
 </style>
