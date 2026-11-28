@@ -59,6 +59,9 @@ body {
 
 /* ---------- Classes réutilisables ---------- */
 .card {
+  /* min-width: 0 : dans une grille, la carte peut devenir plus étroite que son contenu.
+     Sans ça, un grand tableau élargit la carte au lieu de défiler dans .table-conteneur */
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
