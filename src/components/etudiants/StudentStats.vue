@@ -4,6 +4,7 @@ import { inject } from 'vue'
 // Les statistiques sont fournies par App.vue avec provide (TP3 – exercice 5)
 const totalEtudiants = inject('totalEtudiants')
 const nombreAdmis = inject('nombreAdmis')
+const nombreAjournes = inject('nombreAjournes')
 const moyenneGenerale = inject('moyenneGenerale')
 </script>
 
@@ -29,7 +30,7 @@ const moyenneGenerale = inject('moyenneGenerale')
       <span class="stat-icone rouge">⚠️</span>
       <div>
         <p class="stat-label">Ajournés</p>
-        <p class="stat-valeur">{{ totalEtudiants - nombreAdmis }}</p>
+        <p class="stat-valeur">{{ nombreAjournes }}</p>
       </div>
     </div>
 

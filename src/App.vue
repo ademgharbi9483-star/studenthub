@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, provide } from 'vue'
+import { ref, computed, provide, watch, watchEffect, onMounted, onUnmounted } from 'vue'
 
 // Composants de mise en page
 import Header from './components/layout/Header.vue'
@@ -21,18 +21,49 @@ const titre = ref('StudentHub')
 // Vue affichée : 'dashboard' ou 'etudiants' (sans Vue Router pour l'instant)
 const vueActive = ref('dashboard')
 
-// Thème partagé avec provide/inject (TP3 – exercice 4)
-const theme = ref('clair')
-provide('theme', theme)
+// ---------- Persistance avec localStorage (TP4 – partie 2) ----------
+const CLE_ETUDIANTS = 'studenthub-etudiants'
+const CLE_THEME = 'studenthub-theme'
 
-// Le tableau des étudiants est conservé dans App.vue (TP3 – exercice 5)
-const etudiants = ref([
+// Données d'exemple utilisées au tout premier lancement
+const etudiantsParDefaut = [
   { id: 1, nom: 'Ahmed Ben Ali', specialite: 'Génie Logiciel', niveau: 'L3', moyenne: 14.5 },
   { id: 2, nom: 'Sarra Trabelsi', specialite: 'Informatique', niveau: 'L2', moyenne: 16.25 },
   { id: 3, nom: 'Mohamed Jaziri', specialite: 'Réseaux', niveau: 'L3', moyenne: 9.5 },
   { id: 4, nom: 'Ines Mansouri', specialite: 'Multimédia', niveau: 'L1', moyenne: 12 },
   { id: 5, nom: 'Youssef Hammami', specialite: 'Génie Logiciel', niveau: 'M1', moyenne: 8.75 }
-])
+]
+
+// Charger les étudiants sauvegardés (en gérant un JSON invalide)
+function chargerEtudiants() {
+  try {
+    const texte = localStorage.getItem(CLE_ETUDIANTS)
+    if (texte === null) return etudiantsParDefaut // rien de sauvegardé
+    const donnees = JSON.parse(texte)
+    return Array.isArray(donnees) ? donnees : etudiantsParDefaut
+  } catch {
+    return etudiantsParDefaut // JSON invalide
+  }
+}
+
+// Le tableau des étudiants est conservé dans App.vue (TP3 – exercice 5)
+const etudiants = ref(chargerEtudiants())
+
+// Prochain identifiant adapté au contenu chargé
+let prochainId = Math.max(0, ...etudiants.value.map((e) => e.id)) + 1
+
+// Sauvegarder à chaque modification (deep : surveille aussi les push / changements internes)
+watch(etudiants, (valeur) => {
+  localStorage.setItem(CLE_ETUDIANTS, JSON.stringify(valeur))
+}, { deep: true })
+
+// Thème partagé avec provide/inject (TP3 – exercice 4), lui aussi sauvegardé
+const theme = ref(localStorage.getItem(CLE_THEME) === 'sombre' ? 'sombre' : 'clair')
+provide('theme', theme)
+
+watch(theme, (valeur) => {
+  localStorage.setItem(CLE_THEME, valeur)
+})
 
 // Étudiant affiché dans la fiche détaillée (null = aucune fiche)
 const etudiantSelectionne = ref(null)
@@ -41,6 +72,9 @@ const etudiantSelectionne = ref(null)
 const totalEtudiants = computed(() => etudiants.value.length)
 
 const nombreAdmis = computed(() => etudiants.value.filter((e) => e.moyenne >= 10).length)
+
+// Valeur dérivée : on ne l'enregistre pas séparément (TP4 – partie 1)
+const nombreAjournes = computed(() => totalEtudiants.value - nombreAdmis.value)
 
 const moyenneGenerale = computed(() => {
   if (etudiants.value.length === 0) return 0
@@ -51,7 +85,31 @@ const moyenneGenerale = computed(() => {
 // On fournit les statistiques aux composants descendants
 provide('totalEtudiants', totalEtudiants)
 provide('nombreAdmis', nombreAdmis)
+provide('nombreAjournes', nombreAjournes)
 provide('moyenneGenerale', moyenneGenerale)
+
+// ---------- watchEffect : titre de l'onglet (TP4 – partie 3) ----------
+watchEffect(() => {
+  document.title = `StudentHub · ${totalEtudiants.value} étudiant(s)`
+})
+
+// ---------- Cycle de vie : état du réseau (TP4 – partie 4) ----------
+const enLigne = ref(navigator.onLine)
+
+// Définie avant les hooks
+const actualiserReseau = () => {
+  enLigne.value = navigator.onLine
+}
+
+onMounted(() => {
+  window.addEventListener('online', actualiserReseau)
+  window.addEventListener('offline', actualiserReseau)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('online', actualiserReseau)
+  window.removeEventListener('offline', actualiserReseau)
+})
 
 // ---------- Fonctions appelées par les événements (emit) ----------
 const changerVue = (vue) => {
@@ -59,8 +117,7 @@ const changerVue = (vue) => {
 }
 
 const ajouterEtudiant = (etudiant) => {
-  // Date.now() donne un nombre unique utilisé comme identifiant
-  etudiants.value.push({ id: Date.now(), ...etudiant })
+  etudiants.value.push({ id: prochainId++, ...etudiant })
 }
 
 const supprimerEtudiant = (id) => {
@@ -81,7 +138,7 @@ const selectionnerEtudiant = (etudiant) => {
     <Sidebar :vue-active="vueActive" @changer-vue="changerVue" />
 
     <div class="contenu">
-      <Header :titre="titre" />
+      <Header :titre="titre" :en-ligne="enLigne" />
 
       <main class="main">
         <!-- Vue 1 : Tableau de bord -->

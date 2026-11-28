@@ -4,7 +4,8 @@ import ThemeSelector from './ThemeSelector.vue'
 
 // Prop reçue du parent (App.vue) : le titre de l'application
 defineProps({
-  titre: String
+  titre: String,
+  enLigne: Boolean // état du réseau, géré dans App.vue avec onMounted (TP4)
 })
 
 // Variable réactive locale : l'utilisateur est-il connecté ? (TP2)
@@ -19,6 +20,9 @@ const connecte = ref(false)
     </div>
 
     <div class="header-actions">
+      <span v-if="enLigne" class="reseau reseau-on">● En ligne</span>
+      <span v-else class="reseau reseau-off">● Hors ligne</span>
+
       <ThemeSelector />
 
       <div class="utilisateur">
@@ -67,6 +71,23 @@ const connecte = ref(false)
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.reseau {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.reseau-on {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.reseau-off {
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .statut {

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import StudentStats from '../etudiants/StudentStats.vue'
+import Panel from '../commun/Panel.vue'
 
 // Prop : la liste des étudiants (envoyée par App.vue)
 const props = defineProps({
@@ -41,9 +42,9 @@ const derniersEtudiants = computed(() => props.etudiants.slice(-3).reverse())
     <StudentStats />
 
     <div class="grille">
-      <!-- Derniers étudiants -->
-      <div class="card">
-        <h3 class="card-titre">Derniers étudiants ajoutés</h3>
+      <!-- Derniers étudiants : Panel avec le slot "titre" + le slot par défaut -->
+      <Panel>
+        <template #titre>Derniers étudiants ajoutés</template>
         <p v-if="derniersEtudiants.length === 0" class="vide">Aucun étudiant pour le moment.</p>
         <ul v-else class="liste">
           <li v-for="etudiant in derniersEtudiants" :key="etudiant.id">
@@ -56,16 +57,18 @@ const derniersEtudiants = computed(() => props.etudiants.slice(-3).reverse())
             <span v-else class="badge badge-danger">{{ etudiant.moyenne }}</span>
           </li>
         </ul>
-      </div>
+      </Panel>
 
-      <!-- Annonces : v-show garde l'élément dans le DOM et le cache en CSS -->
-      <div class="card">
-        <div class="card-entete">
-          <h3 class="card-titre">📢 Annonces</h3>
+      <!-- Annonces : Panel avec les slots "titre" et "actions" -->
+      <Panel>
+        <template #titre>📢 Annonces</template>
+        <template #actions>
           <button class="btn btn-secondaire" @click="afficherAnnonces = !afficherAnnonces">
             {{ afficherAnnonces ? 'Masquer' : 'Afficher' }}
           </button>
-        </div>
+        </template>
+
+        <!-- v-show garde l'élément dans le DOM et le cache en CSS -->
         <ul v-show="afficherAnnonces" class="liste">
           <li v-for="annonce in annonces" :key="annonce.id">
             <span class="badge badge-type">{{ annonce.type }}</span>
@@ -75,7 +78,7 @@ const derniersEtudiants = computed(() => props.etudiants.slice(-3).reverse())
             </div>
           </li>
         </ul>
-      </div>
+      </Panel>
     </div>
   </section>
 </template>
@@ -128,12 +131,6 @@ const derniersEtudiants = computed(() => props.etudiants.slice(-3).reverse())
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 20px;
-}
-
-.card-entete {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
 }
 
 .liste {

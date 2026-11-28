@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue'
+import Panel from '../commun/Panel.vue'
 import StudentItem from './StudentItem.vue'
 
 // Prop : le tableau des étudiants (envoyé par App.vue)
@@ -10,29 +11,64 @@ const props = defineProps({
 // On fait remonter les actions vers App.vue
 const emit = defineEmits(['supprimer-etudiant', 'selectionner-etudiant'])
 
-// Recherche liée avec v-model
+// Recherche et filtres liés avec v-model
 const recherche = ref('')
+const filtreNiveau = ref('tous')
+const filtreStatut = ref('tous')
+const niveaux = ['L1', 'L2', 'L3', 'M1', 'M2']
 
-// Liste filtrée : recalculée automatiquement quand recherche ou etudiants change
+// Liste filtrée (TP4 – valeurs dérivées) :
+// recalculée automatiquement quand recherche, un filtre ou etudiants change
 const etudiantsFiltres = computed(() => {
   const texte = recherche.value.toLowerCase()
-  return props.etudiants.filter((e) =>
-    e.nom.toLowerCase().includes(texte) ||
-    e.specialite.toLowerCase().includes(texte) ||
-    e.niveau.toLowerCase().includes(texte)
-  )
+
+  return props.etudiants.filter((e) => {
+    const correspondTexte =
+      e.nom.toLowerCase().includes(texte) ||
+      e.specialite.toLowerCase().includes(texte)
+
+    const correspondNiveau = filtreNiveau.value === 'tous' || e.niveau === filtreNiveau.value
+
+    const correspondStatut =
+      filtreStatut.value === 'tous' ||
+      (filtreStatut.value === 'admis' && e.moyenne >= 10) ||
+      (filtreStatut.value === 'ajournes' && e.moyenne < 10)
+
+    return correspondTexte && correspondNiveau && correspondStatut
+  })
 })
+
+const reinitialiserFiltres = () => {
+  recherche.value = ''
+  filtreNiveau.value = 'tous'
+  filtreStatut.value = 'tous'
+}
 </script>
 
 <template>
-  <div class="card">
-    <div class="entete">
-      <h3 class="card-titre">📋 Liste des étudiants</h3>
-      <input v-model="recherche" class="champ recherche" placeholder="🔍 Rechercher (nom, spécialité, niveau)…">
+  <Panel>
+    <template #titre>📋 Liste des étudiants</template>
+
+    <div class="filtres">
+      <input v-model="recherche" class="champ recherche" placeholder="🔍 Rechercher (nom, spécialité)…">
+
+      <select v-model="filtreNiveau" class="champ" aria-label="Filtrer par niveau">
+        <option value="tous">Tous les niveaux</option>
+        <option v-for="n in niveaux" :key="n" :value="n">{{ n }}</option>
+      </select>
+
+      <select v-model="filtreStatut" class="champ" aria-label="Filtrer par statut">
+        <option value="tous">Tous les statuts</option>
+        <option value="admis">Admis</option>
+        <option value="ajournes">Ajournés</option>
+      </select>
     </div>
 
     <p v-if="etudiants.length === 0" class="vide">Aucun étudiant.</p>
-    <p v-else-if="etudiantsFiltres.length === 0" class="vide">Aucun résultat pour « {{ recherche }} ».</p>
+    <p v-else-if="etudiantsFiltres.length === 0" class="vide">
+      Aucun étudiant ne correspond aux filtres.
+      <button class="lien" @click="reinitialiserFiltres">Réinitialiser</button>
+    </p>
 
     <div v-else class="table-conteneur">
       <table>
@@ -59,20 +95,15 @@ const etudiantsFiltres = computed(() => {
     </div>
 
     <p class="compteur">{{ etudiantsFiltres.length }} étudiant(s) affiché(s) sur {{ etudiants.length }}</p>
-  </div>
+  </Panel>
 </template>
 
 <style scoped>
-.entete {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.recherche {
-  max-width: 320px;
+.filtres {
+  display: grid;
+  grid-template-columns: 1fr 170px 170px;
+  gap: 10px;
+  margin-bottom: 16px;
 }
 
 .table-conteneur {
@@ -102,9 +133,24 @@ th {
   text-align: center;
 }
 
+.lien {
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
 .compteur {
   margin-top: 12px;
   color: var(--muted);
   font-size: 0.82rem;
+}
+
+@media (max-width: 700px) {
+  .filtres {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

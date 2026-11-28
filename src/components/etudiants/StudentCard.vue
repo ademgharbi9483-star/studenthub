@@ -1,4 +1,6 @@
 <script setup>
+import Panel from '../commun/Panel.vue'
+
 // Fiche détaillée d'un étudiant (TP3 – exercice 1 : props)
 const props = defineProps({
   nom: String,
@@ -11,11 +13,12 @@ const emit = defineEmits(['fermer'])
 </script>
 
 <template>
-  <div class="card fiche">
-    <div class="fiche-entete">
-      <h3 class="card-titre">🪪 Fiche étudiant</h3>
+  <!-- La classe "fiche" est transmise à l'élément racine de Panel -->
+  <Panel class="fiche">
+    <template #titre>🪪 Fiche étudiant</template>
+    <template #actions>
       <button class="fermer" title="Fermer" @click="emit('fermer')">✕</button>
-    </div>
+    </template>
 
     <div class="identite">
       <span class="avatar">{{ props.nom.charAt(0) }}</span>
@@ -34,17 +37,12 @@ const emit = defineEmits(['fermer'])
         <span v-else class="badge badge-danger">Ajourné</span>
       </li>
     </ul>
-  </div>
+  </Panel>
 </template>
 
 <style scoped>
 .fiche {
   border-top: 4px solid var(--primary);
-}
-
-.fiche-entete {
-  display: flex;
-  justify-content: space-between;
 }
 
 .fermer {
