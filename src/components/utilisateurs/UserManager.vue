@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, inject } from 'vue'
 import Panel from '../commun/Panel.vue'
 import { libellesRoles, verifierNouveauCompte } from '../../data/utilisateurs.js'
 
@@ -68,10 +68,16 @@ const creer = () => {
   erreur.value = ''
 }
 
+// Fenêtre de confirmation fournie par App.vue
+const confirmer = inject('confirmer')
+
 const supprimer = (compte) => {
-  if (confirm(`Supprimer le compte de ${compte.nom} ?`)) {
-    emit('supprimer-compte', compte.id)
-  }
+  confirmer({
+    titre: `Supprimer le compte de ${compte.nom} ?`,
+    message: `${compte.email} ne pourra plus se connecter.`,
+    texteBouton: 'Supprimer',
+    action: () => emit('supprimer-compte', compte.id)
+  })
 }
 </script>
 

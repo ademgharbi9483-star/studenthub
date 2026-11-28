@@ -42,10 +42,15 @@ const changerMotDePasse = () => {
 }
 
 // ---------- Réinitialiser les données (admin) ----------
+const confirmer = inject('confirmer')
+
 const reinitialiser = () => {
-  if (confirm('Remettre toutes les données d’exemple ? Tous les ajouts et comptes créés seront perdus.')) {
-    actions.reinitialiser()
-  }
+  confirmer({
+    titre: 'Réinitialiser les données ?',
+    message: 'Les données d’exemple seront remises. Tous les ajouts et les comptes créés seront perdus.',
+    texteBouton: 'Réinitialiser',
+    action: () => actions.reinitialiser()
+  })
 }
 </script>
 

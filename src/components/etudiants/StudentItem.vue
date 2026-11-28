@@ -4,6 +4,9 @@ import { inject } from 'vue'
 // Rôle fourni par App.vue (provide/inject) : seul l'admin voit "Modifier" et "Supprimer"
 const estAdmin = inject('estAdmin')
 
+// Fenêtre de confirmation fournie par App.vue
+const confirmer = inject('confirmer')
+
 // Prop : un seul étudiant, envoyé par StudentList.vue
 const props = defineProps({
   etudiant: Object
@@ -13,9 +16,12 @@ const props = defineProps({
 const emit = defineEmits(['selectionner', 'modifier', 'supprimer'])
 
 const confirmerSuppression = () => {
-  if (confirm(`Supprimer l'étudiant ${props.etudiant.nom} ?`)) {
-    emit('supprimer')
-  }
+  confirmer({
+    titre: `Supprimer ${props.etudiant.nom} ?`,
+    message: 'Ses notes et ses absences seront aussi supprimées. Cette action est définitive.',
+    texteBouton: 'Supprimer',
+    action: () => emit('supprimer') // exécutée seulement si on confirme
+  })
 }
 </script>
 

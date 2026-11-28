@@ -6,6 +6,7 @@ import { aujourdhui, formaterDate } from '../../data/stockage.js'
 // Données et actions partagées par App.vue (provide / inject)
 const { etudiants, cours, absences } = inject('donnees')
 const actions = inject('actions')
+const confirmer = inject('confirmer')
 const estAdmin = inject('estAdmin')
 const etudiantConnecte = inject('etudiantConnecte') // côté étudiant : sa propre fiche
 
@@ -103,9 +104,12 @@ const recapitulatif = computed(() =>
 )
 
 const supprimer = (absence) => {
-  if (confirm(`Supprimer l'absence de ${nomEtudiant(absence.etudiantId)} du ${formaterDate(absence.date)} ?`)) {
-    actions.supprimerAbsence(absence.id)
-  }
+  confirmer({
+    titre: 'Supprimer cette absence ?',
+    message: `${nomEtudiant(absence.etudiantId)} · ${nomCours(absence.coursId)} · ${formaterDate(absence.date)}`,
+    texteBouton: 'Supprimer',
+    action: () => actions.supprimerAbsence(absence.id)
+  })
 }
 </script>
 

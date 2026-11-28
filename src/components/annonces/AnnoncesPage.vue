@@ -7,6 +7,7 @@ import { formaterDate } from '../../data/stockage.js'
 // Données et actions partagées par App.vue (provide / inject)
 const { annonces } = inject('donnees')
 const actions = inject('actions')
+const confirmer = inject('confirmer')
 const estAdmin = inject('estAdmin')
 
 // ---------- Filtre ----------
@@ -49,9 +50,12 @@ const publier = () => {
 }
 
 const supprimer = (annonce) => {
-  if (confirm(`Supprimer l'annonce « ${annonce.titre} » ?`)) {
-    actions.supprimerAnnonce(annonce.id)
-  }
+  confirmer({
+    titre: 'Supprimer cette annonce ?',
+    message: `« ${annonce.titre} » ne sera plus visible par les étudiants.`,
+    texteBouton: 'Supprimer',
+    action: () => actions.supprimerAnnonce(annonce.id)
+  })
 }
 </script>
 

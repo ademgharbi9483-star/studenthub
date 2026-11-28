@@ -6,6 +6,7 @@ import { niveaux } from '../../data/donneesInitiales.js'
 // Données et actions partagées par App.vue (provide / inject – TP3)
 const { cours, etudiants, notes, seances } = inject('donnees')
 const actions = inject('actions')
+const confirmer = inject('confirmer')
 const estAdmin = inject('estAdmin')
 const etudiantConnecte = inject('etudiantConnecte')
 
@@ -79,9 +80,12 @@ const ajouter = () => {
 }
 
 const supprimer = (c) => {
-  if (confirm(`Supprimer le cours ${c.nom} ? Ses notes, absences et séances seront aussi supprimées.`)) {
-    actions.supprimerCours(c.id)
-  }
+  confirmer({
+    titre: `Supprimer le cours ${c.code} ?`,
+    message: `« ${c.nom} » sera supprimé avec ses notes, absences et séances.`,
+    texteBouton: 'Supprimer',
+    action: () => actions.supprimerCours(c.id)
+  })
 }
 </script>
 

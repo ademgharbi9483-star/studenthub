@@ -21,6 +21,10 @@ import EmploiPage from './components/emploi/EmploiPage.vue'
 import AnnoncesPage from './components/annonces/AnnoncesPage.vue'
 import ProfilPage from './components/profil/ProfilPage.vue'
 
+// Fenêtre de confirmation et notifications
+import ConfirmDialog from './components/commun/ConfirmDialog.vue'
+import Notifications from './components/commun/Notifications.vue'
+
 // Module étudiants
 import StudentForm from './components/etudiants/StudentForm.vue'
 import StudentList from './components/etudiants/StudentList.vue'
@@ -43,6 +47,41 @@ const titre = ref('StudentHub')
 
 // Page affichée (sans Vue Router pour l'instant : prévu au TP5)
 const vueActive = ref('dashboard')
+
+// ---------- Notifications (« toasts ») ----------
+const notifications = ref([])
+let prochainIdNotification = 1
+
+// Affiche un message pendant 3 secondes. type : 'succes', 'info' ou 'erreur'
+const notifier = (texte, type = 'succes') => {
+  const id = prochainIdNotification++
+  notifications.value.push({ id, texte, type })
+  setTimeout(() => retirerNotification(id), 3000)
+}
+
+const retirerNotification = (id) => {
+  notifications.value = notifications.value.filter((n) => n.id !== id)
+}
+
+provide('notifier', notifier)
+
+// ---------- Fenêtre de confirmation ----------
+// null = fermée ; sinon { titre, message, texteBouton, danger, action }
+const dialogue = ref(null)
+
+// N'importe quel composant peut demander une confirmation :
+// confirmer({ titre, message, texteBouton, action: () => { ... } })
+const confirmer = (options) => {
+  dialogue.value = options
+}
+
+const validerDialogue = () => {
+  const action = dialogue.value.action
+  dialogue.value = null
+  action() // on exécute l'action seulement si l'utilisateur a confirmé
+}
+
+provide('confirmer', confirmer)
 
 // ---------- Comptes utilisateurs (sauvegardés comme les étudiants) ----------
 function chargerComptes() {
@@ -105,12 +144,14 @@ provide('utilisateur', utilisateur)
 const connecter = (compte) => {
   utilisateur.value = compte
   vueActive.value = 'dashboard'
+  notifier(`Bienvenue ${compte.nom} !`, 'info')
 }
 
 const deconnecter = () => {
   utilisateur.value = null
   idSelectionne.value = null
   idEdition.value = null
+  dialogue.value = null
 }
 
 // Ajouter un compte dans la liste (retourne le compte créé)
@@ -132,18 +173,23 @@ const inscrire = (donnees) => {
 const ajouterCompte = (donnees) => {
   if (!estAdmin.value) return
   creerCompte(donnees)
+  notifier(`Compte créé pour ${donnees.nom}.`)
 }
 
 const supprimerCompte = (id) => {
   if (!estAdmin.value || id === utilisateur.value.id) return // pas son propre compte
   comptes.value = comptes.value.filter((c) => c.id !== id)
+  notifier('Compte supprimé.')
 }
 
 // Lier (ou délier avec null) un compte étudiant à une fiche étudiant
 const lierCompte = ({ compteId, etudiantId }) => {
   if (!estAdmin.value) return
   const compte = comptes.value.find((c) => c.id === compteId)
-  if (compte && compte.role === 'etudiant') compte.etudiantId = etudiantId
+  if (compte && compte.role === 'etudiant') {
+    compte.etudiantId = etudiantId
+    notifier(etudiantId ? `Compte de ${compte.nom} lié à sa fiche.` : `Compte de ${compte.nom} délié.`)
+  }
 }
 
 // ---------- Étudiants (persistance TP4 – partie 2) ----------
@@ -301,6 +347,7 @@ const changerVue = (vue) => {
 const ajouterEtudiant = (etudiant) => {
   if (!estAdmin.value) return // seul l'admin peut ajouter
   etudiants.value.push({ id: prochainId++, ...etudiant })
+  notifier(`${etudiant.nom} a été ajouté(e).`)
 }
 
 const commencerModification = (id) => {
@@ -313,13 +360,16 @@ const modifierEtudiant = (donnees) => {
   const etudiant = etudiants.value.find((e) => e.id === donnees.id)
   if (etudiant) {
     Object.assign(etudiant, donnees) // modifie l'objet existant (le watch deep sauvegarde)
+    notifier(`Fiche de ${etudiant.nom} enregistrée.`)
   }
   idEdition.value = null
 }
 
 const supprimerEtudiant = (id) => {
   if (!estAdmin.value) return // seul l'admin peut supprimer
+  const supprime = etudiants.value.find((e) => e.id === id)
   etudiants.value = etudiants.value.filter((e) => e.id !== id)
+  if (supprime) notifier(`${supprime.nom} a été supprimé(e).`)
   // On supprime aussi ses notes et ses absences, et on délie son compte
   notes.value = notes.value.filter((n) => n.etudiantId !== id)
   absences.value = absences.value.filter((a) => a.etudiantId !== id)
@@ -350,6 +400,7 @@ provide('actions', {
   ajouterCours(donnees) {
     if (!estAdmin.value) return
     cours.value.push({ id: nouvelId(cours.value), ...donnees })
+    notifier(`Cours ${donnees.code} ajouté.`)
   },
   supprimerCours(id) {
     if (!estAdmin.value) return
@@ -357,6 +408,7 @@ provide('actions', {
     notes.value = notes.value.filter((n) => n.coursId !== id)
     absences.value = absences.value.filter((a) => a.coursId !== id)
     seances.value = seances.value.filter((s) => s.coursId !== id)
+    notifier('Cours supprimé, avec ses notes, absences et séances.')
   },
 
   // Notes : valeur null = effacer la note
@@ -365,10 +417,13 @@ provide('actions', {
     const existante = notes.value.find((n) => n.etudiantId === etudiantId && n.coursId === coursId)
     if (valeur === null) {
       notes.value = notes.value.filter((n) => n !== existante)
+      notifier('Note effacée.', 'info')
     } else if (existante) {
       existante.note = valeur
+      notifier(`Note enregistrée : ${valeur} / 20.`)
     } else {
       notes.value.push({ id: nouvelId(notes.value), etudiantId, coursId, note: valeur })
+      notifier(`Note enregistrée : ${valeur} / 20.`)
     }
   },
 
@@ -376,35 +431,44 @@ provide('actions', {
   ajouterAbsence(donnees) {
     if (!estAdmin.value) return
     absences.value.push({ id: nouvelId(absences.value), ...donnees })
+    notifier('Absence enregistrée.')
   },
   basculerJustification(id) {
     if (!estAdmin.value) return
     const absence = absences.value.find((a) => a.id === id)
-    if (absence) absence.justifiee = !absence.justifiee
+    if (absence) {
+      absence.justifiee = !absence.justifiee
+      notifier(absence.justifiee ? 'Absence justifiée.' : 'Justification annulée.', 'info')
+    }
   },
   supprimerAbsence(id) {
     if (!estAdmin.value) return
     absences.value = absences.value.filter((a) => a.id !== id)
+    notifier('Absence supprimée.')
   },
 
   // Emploi du temps
   ajouterSeance(donnees) {
     if (!estAdmin.value) return
     seances.value.push({ id: nouvelId(seances.value), ...donnees })
+    notifier(`Séance ajoutée le ${donnees.jour}.`)
   },
   supprimerSeance(id) {
     if (!estAdmin.value) return
     seances.value = seances.value.filter((s) => s.id !== id)
+    notifier('Séance supprimée.')
   },
 
   // Annonces (la date est celle du jour)
   ajouterAnnonce(donnees) {
     if (!estAdmin.value) return
     annonces.value.push({ id: nouvelId(annonces.value), date: aujourdhui(), ...donnees })
+    notifier('Annonce publiée.')
   },
   supprimerAnnonce(id) {
     if (!estAdmin.value) return
     annonces.value = annonces.value.filter((a) => a.id !== id)
+    notifier('Annonce supprimée.')
   },
 
   // Profil : ces fonctions retournent un message d'erreur, ou '' si tout va bien
@@ -437,6 +501,20 @@ provide('actions', {
 <template>
   <!-- :class ajoute "clair"/"sombre", et "sans-session" quand personne n'est connecté -->
   <div class="app" :class="[theme, { 'sans-session': !utilisateur }]">
+
+    <!-- Fenêtre de confirmation (v-if : elle n'existe que quand on l'ouvre) -->
+    <ConfirmDialog
+      v-if="dialogue"
+      :titre="dialogue.titre"
+      :message="dialogue.message"
+      :texte-bouton="dialogue.texteBouton"
+      :danger="dialogue.danger !== false"
+      @confirmer="validerDialogue"
+      @annuler="dialogue = null"
+    />
+
+    <!-- Notifications en bas à droite -->
+    <Notifications :notifications="notifications" @fermer="retirerNotification" />
 
     <!-- Personne n'est connecté : page de connexion -->
     <LoginPage

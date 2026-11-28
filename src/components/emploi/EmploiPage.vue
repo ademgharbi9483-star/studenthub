@@ -6,6 +6,7 @@ import { niveaux, jours, creneaux, typesSeance } from '../../data/donneesInitial
 // Données et actions partagées par App.vue (provide / inject)
 const { cours, seances } = inject('donnees')
 const actions = inject('actions')
+const confirmer = inject('confirmer')
 const estAdmin = inject('estAdmin')
 const etudiantConnecte = inject('etudiantConnecte') // côté étudiant : sa propre fiche
 
@@ -79,9 +80,12 @@ const ajouter = () => {
 }
 
 const supprimer = (seance) => {
-  if (confirm(`Supprimer la séance ${seance.cours.nom} du ${seance.jour} ?`)) {
-    actions.supprimerSeance(seance.id)
-  }
+  confirmer({
+    titre: 'Supprimer cette séance ?',
+    message: `${seance.cours.nom} (${seance.type}) · ${seance.jour} ${creneaux[seance.creneau]} · ${seance.salle}`,
+    texteBouton: 'Supprimer',
+    action: () => actions.supprimerSeance(seance.id)
+  })
 }
 </script>
 
