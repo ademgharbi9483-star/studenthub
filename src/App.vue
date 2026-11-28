@@ -1,8 +1,10 @@
 <script setup>
 import { ref, computed, provide, watch, watchEffect, onMounted, onUnmounted } from 'vue'
 
-// Connexion
+// Connexion et comptes
 import LoginPage from './components/auth/LoginPage.vue'
+import UserManager from './components/utilisateurs/UserManager.vue'
+import { utilisateursParDefaut } from './data/utilisateurs.js'
 
 // Composants de mise en page
 import Header from './components/layout/Header.vue'
@@ -21,19 +23,41 @@ import StudentCard from './components/etudiants/StudentCard.vue'
 // ---------- Variables réactives (TP2) ----------
 const titre = ref('StudentHub')
 
-// Vue affichée : 'dashboard' ou 'etudiants' (sans Vue Router pour l'instant)
+// Vue affichée : 'dashboard', 'etudiants' ou 'utilisateurs' (sans Vue Router pour l'instant)
 const vueActive = ref('dashboard')
 
 // ---------- Persistance avec localStorage (TP4 – partie 2) ----------
 const CLE_ETUDIANTS = 'studenthub-etudiants'
 const CLE_THEME = 'studenthub-theme'
 const CLE_SESSION = 'studenthub-session'
+const CLE_COMPTES = 'studenthub-comptes'
+
+// ---------- Comptes utilisateurs (sauvegardés comme les étudiants) ----------
+function chargerComptes() {
+  try {
+    const texte = localStorage.getItem(CLE_COMPTES)
+    if (texte === null) return utilisateursParDefaut
+    const donnees = JSON.parse(texte)
+    return Array.isArray(donnees) ? donnees : utilisateursParDefaut
+  } catch {
+    return utilisateursParDefaut
+  }
+}
+
+const comptes = ref(chargerComptes())
+let prochainIdCompte = Math.max(0, ...comptes.value.map((c) => c.id)) + 1
+
+watch(comptes, (valeur) => {
+  localStorage.setItem(CLE_COMPTES, JSON.stringify(valeur))
+}, { deep: true })
 
 // ---------- Connexion et rôles ----------
 // Utilisateur connecté : null = personne (on affiche la page de connexion)
 function chargerSession() {
   try {
-    return JSON.parse(localStorage.getItem(CLE_SESSION))
+    const session = JSON.parse(localStorage.getItem(CLE_SESSION))
+    // Si le compte a été supprimé entre-temps, la session n'est plus valable
+    return session && comptes.value.some((c) => c.id === session.id) ? session : null
   } catch {
     return null
   }
@@ -64,6 +88,31 @@ const connecter = (compte) => {
 const deconnecter = () => {
   utilisateur.value = null
   etudiantSelectionne.value = null
+}
+
+// Ajouter un compte dans la liste (retourne le compte créé)
+const creerCompte = (donnees) => {
+  const compte = { id: prochainIdCompte++, ...donnees }
+  comptes.value.push(compte)
+  return compte
+}
+
+// Inscription publique (page de connexion) : toujours un compte étudiant,
+// puis connexion automatique
+const inscrire = (donnees) => {
+  const compte = creerCompte({ ...donnees, role: 'etudiant' })
+  connecter({ id: compte.id, nom: compte.nom, email: compte.email, role: compte.role })
+}
+
+// Page Utilisateurs : seul l'admin peut créer (étudiant ou admin) et supprimer
+const ajouterCompte = (donnees) => {
+  if (!estAdmin.value) return
+  creerCompte(donnees)
+}
+
+const supprimerCompte = (id) => {
+  if (!estAdmin.value || id === utilisateur.value.id) return // pas son propre compte
+  comptes.value = comptes.value.filter((c) => c.id !== id)
 }
 
 // Données d'exemple utilisées au tout premier lancement
@@ -180,7 +229,12 @@ const selectionnerEtudiant = (etudiant) => {
   <div class="app" :class="[theme, { 'sans-session': !utilisateur }]">
 
     <!-- Personne n'est connecté : page de connexion -->
-    <LoginPage v-if="!utilisateur" @connexion="connecter" />
+    <LoginPage
+      v-if="!utilisateur"
+      :comptes="comptes"
+      @connexion="connecter"
+      @inscription="inscrire"
+    />
 
     <!-- Utilisateur connecté : l'application -->
     <template v-else>
@@ -232,6 +286,15 @@ const selectionnerEtudiant = (etudiant) => {
               />
             </div>
           </section>
+
+          <!-- Vue 3 : Utilisateurs (administrateur uniquement) -->
+          <UserManager
+            v-else-if="vueActive === 'utilisateurs' && estAdmin"
+            :comptes="comptes"
+            :id-connecte="utilisateur.id"
+            @ajouter-compte="ajouterCompte"
+            @supprimer-compte="supprimerCompte"
+          />
         </main>
 
         <Footer />

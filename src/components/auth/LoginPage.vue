@@ -1,41 +1,62 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import ThemeSelector from '../layout/ThemeSelector.vue'
-import { utilisateurs } from '../../data/utilisateurs.js'
+import { verifierNouveauCompte } from '../../data/utilisateurs.js'
 
-// Champs du formulaire (reactive, comme StudentForm – TP4)
-const formulaire = reactive({
+// La liste des comptes vient de App.vue (prop)
+const props = defineProps({
+  comptes: Array
+})
+
+// On envoie au parent : la connexion réussie, ou le nouveau compte à créer
+const emit = defineEmits(['connexion', 'inscription'])
+
+// Mode affiché : 'connexion' ou 'inscription'
+const mode = ref('connexion')
+const erreur = ref('')
+const afficherMotDePasse = ref(false)
+
+// Formulaire de connexion (reactive – TP4)
+const connexion = reactive({
   email: '',
   motDePasse: ''
 })
 
-const erreur = ref('')
-const afficherMotDePasse = ref(false)
+// Formulaire d'inscription (reactive – TP4)
+const inscription = reactive({
+  nom: '',
+  email: '',
+  motDePasse: '',
+  confirmation: ''
+})
 
-// Directive locale : curseur dans le champ email (TP4)
+// Directive locale : curseur dans le premier champ (TP4)
 const vFocus = {
   mounted(el) {
     el.focus()
   }
 }
 
-// On envoie l'utilisateur connecté au parent (App.vue)
-const emit = defineEmits(['connexion'])
+const changerMode = (nouveauMode) => {
+  mode.value = nouveauMode
+  erreur.value = ''
+  afficherMotDePasse.value = false
+}
 
 const seConnecter = () => {
-  if (!formulaire.email.trim() || !formulaire.motDePasse) {
+  if (!connexion.email.trim() || !connexion.motDePasse) {
     erreur.value = 'Veuillez saisir votre email et votre mot de passe.'
     return
   }
 
   // On cherche un compte qui a le même email ET le même mot de passe
-  const compte = utilisateurs.find(
-    (u) => u.email === formulaire.email.trim().toLowerCase() && u.motDePasse === formulaire.motDePasse
+  const compte = props.comptes.find(
+    (u) => u.email === connexion.email.trim().toLowerCase() && u.motDePasse === connexion.motDePasse
   )
 
   if (!compte) {
     erreur.value = 'Email ou mot de passe incorrect.'
-    formulaire.motDePasse = ''
+    connexion.motDePasse = ''
     return
   }
 
@@ -45,6 +66,26 @@ const seConnecter = () => {
     nom: compte.nom,
     email: compte.email,
     role: compte.role
+  })
+}
+
+const sInscrire = () => {
+  const message = verifierNouveauCompte(inscription, props.comptes)
+  if (message) {
+    erreur.value = message
+    return
+  }
+  if (inscription.motDePasse !== inscription.confirmation) {
+    erreur.value = 'Les deux mots de passe ne sont pas identiques.'
+    return
+  }
+
+  // L'inscription publique crée TOUJOURS un compte étudiant
+  emit('inscription', {
+    nom: inscription.nom.trim(),
+    email: inscription.email.trim().toLowerCase(),
+    motDePasse: inscription.motDePasse,
+    role: 'etudiant'
   })
 }
 </script>
@@ -59,20 +100,22 @@ const seConnecter = () => {
       <div class="login-entete">
         <span class="login-logo">🎓</span>
         <h1>StudentHub</h1>
-        <p>Connectez-vous pour accéder à la plateforme</p>
+        <p v-if="mode === 'connexion'">Connectez-vous pour accéder à la plateforme</p>
+        <p v-else>Créez votre compte étudiant</p>
       </div>
 
-      <form class="login-form" @submit.prevent="seConnecter">
+      <!-- ===== Connexion ===== -->
+      <form v-if="mode === 'connexion'" class="login-form" @submit.prevent="seConnecter">
         <label>
           Email
-          <input v-focus v-model="formulaire.email" type="email" class="champ" placeholder="nom@studenthub.tn" autocomplete="username">
+          <input v-focus v-model="connexion.email" type="email" class="champ" placeholder="nom@studenthub.tn" autocomplete="username">
         </label>
 
         <label>
           Mot de passe
           <div class="mdp">
             <input
-              v-model="formulaire.motDePasse"
+              v-model="connexion.motDePasse"
               :type="afficherMotDePasse ? 'text' : 'password'"
               class="champ"
               placeholder="••••••••"
@@ -87,6 +130,62 @@ const seConnecter = () => {
         <p v-if="erreur" class="erreur">{{ erreur }}</p>
 
         <button type="submit" class="btn btn-primaire">Se connecter</button>
+
+        <p class="bascule">
+          Pas encore de compte ?
+          <button type="button" class="lien" @click="changerMode('inscription')">Créer un compte</button>
+        </p>
+      </form>
+
+      <!-- ===== Inscription (étudiant) ===== -->
+      <form v-else class="login-form" @submit.prevent="sInscrire">
+        <label>
+          Nom complet
+          <input v-focus v-model="inscription.nom" class="champ" placeholder="Ex : Sarra Trabelsi" autocomplete="name">
+        </label>
+
+        <label>
+          Email
+          <input v-model="inscription.email" type="email" class="champ" placeholder="nom@studenthub.tn" autocomplete="email">
+        </label>
+
+        <label>
+          Mot de passe (6 caractères minimum)
+          <div class="mdp">
+            <input
+              v-model="inscription.motDePasse"
+              :type="afficherMotDePasse ? 'text' : 'password'"
+              class="champ"
+              placeholder="••••••••"
+              autocomplete="new-password"
+            >
+            <button type="button" class="mdp-bouton" @click="afficherMotDePasse = !afficherMotDePasse">
+              {{ afficherMotDePasse ? 'Masquer' : 'Afficher' }}
+            </button>
+          </div>
+        </label>
+
+        <label>
+          Confirmer le mot de passe
+          <input
+            v-model="inscription.confirmation"
+            :type="afficherMotDePasse ? 'text' : 'password'"
+            class="champ"
+            placeholder="••••••••"
+            autocomplete="new-password"
+          >
+        </label>
+
+        <p class="info">Les comptes administrateur sont créés par l'administration.</p>
+
+        <p v-if="erreur" class="erreur">{{ erreur }}</p>
+
+        <button type="submit" class="btn btn-primaire">Créer mon compte</button>
+
+        <p class="bascule">
+          Déjà un compte ?
+          <button type="button" class="lien" @click="changerMode('connexion')">Se connecter</button>
+        </p>
       </form>
     </div>
   </div>
@@ -171,4 +270,24 @@ label {
   font-size: 0.85rem;
 }
 
+.info {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.bascule {
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.lien {
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-weight: 600;
+  font-size: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
 </style>

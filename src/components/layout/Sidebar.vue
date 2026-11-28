@@ -1,4 +1,6 @@
 <script setup>
+import { computed, inject } from 'vue'
+
 // Prop : la vue actuellement affichée (envoyée par App.vue)
 defineProps({
   vueActive: String
@@ -7,11 +9,21 @@ defineProps({
 // Événement envoyé au parent quand on clique sur un lien
 const emit = defineEmits(['changer-vue'])
 
-// Modules disponibles
-const liens = [
+// Rôle de l'utilisateur connecté (fourni par App.vue)
+const estAdmin = inject('estAdmin')
+
+// Modules disponibles pour tout le monde
+const liensCommuns = [
   { id: 'dashboard', label: 'Tableau de bord', icone: '📊' },
   { id: 'etudiants', label: 'Étudiants', icone: '🎓' }
 ]
+
+// Le lien "Utilisateurs" n'apparaît que pour l'administrateur
+const liens = computed(() =>
+  estAdmin.value
+    ? [...liensCommuns, { id: 'utilisateurs', label: 'Utilisateurs', icone: '👤' }]
+    : liensCommuns
+)
 
 // Modules prévus pour les prochains TPs
 const modulesAVenir = [
