@@ -6,19 +6,35 @@ import { libellesRoles, verifierNouveauCompte } from '../../data/utilisateurs.js
 // Props envoyées par App.vue
 const props = defineProps({
   comptes: Array,
+  etudiants: Array, // fiches étudiants, pour lier un compte à sa fiche
   idConnecte: Number // l'admin connecté ne peut pas supprimer son propre compte
 })
 
 // Les changements remontent à App.vue (qui possède la liste des comptes)
-const emit = defineEmits(['ajouter-compte', 'supprimer-compte'])
+const emit = defineEmits(['ajouter-compte', 'supprimer-compte', 'lier-compte'])
 
 // Formulaire de création (reactive – TP4)
 const formulaire = reactive({
   nom: '',
   email: '',
   motDePasse: '',
-  role: 'etudiant'
+  role: 'etudiant',
+  etudiantId: null // fiche liée (comptes étudiants uniquement)
 })
+
+// ---------- Lien compte ↔ fiche étudiant ----------
+// Une fiche ne peut être liée qu'à un seul compte
+const ficheDejaLiee = (etudiantId, compteId) =>
+  props.comptes.some((c) => c.etudiantId === etudiantId && c.id !== compteId)
+
+const comptesEnAttente = computed(() =>
+  props.comptes.filter((c) => c.role === 'etudiant' && !c.etudiantId).length
+)
+
+const lier = (compte, evenement) => {
+  const valeur = evenement.target.value
+  emit('lier-compte', { compteId: compte.id, etudiantId: valeur === '' ? null : Number(valeur) })
+}
 
 const erreur = ref('')
 const succes = ref('')
@@ -38,15 +54,17 @@ const creer = () => {
     return
   }
 
-  emit('ajouter-compte', {
+  const donnees = {
     nom: formulaire.nom.trim(),
     email: formulaire.email.trim().toLowerCase(),
     motDePasse: formulaire.motDePasse,
     role: formulaire.role
-  })
+  }
+  if (formulaire.role === 'etudiant') donnees.etudiantId = formulaire.etudiantId
+  emit('ajouter-compte', donnees)
 
   succes.value = `Compte ${libellesRoles[formulaire.role].toLowerCase()} créé pour ${formulaire.nom.trim()}.`
-  Object.assign(formulaire, { nom: '', email: '', motDePasse: '', role: 'etudiant' })
+  Object.assign(formulaire, { nom: '', email: '', motDePasse: '', role: 'etudiant', etudiantId: null })
   erreur.value = ''
 }
 
@@ -90,6 +108,20 @@ const supprimer = (compte) => {
             </select>
           </label>
 
+          <!-- v-if : ce champ n'existe que pour un compte étudiant -->
+          <label v-if="formulaire.role === 'etudiant'">
+            Fiche étudiant liée
+            <select v-model="formulaire.etudiantId" class="champ">
+              <option :value="null">— Pas encore liée —</option>
+              <option
+                v-for="e in etudiants"
+                :key="e.id"
+                :value="e.id"
+                :disabled="ficheDejaLiee(e.id, null)"
+              >{{ e.nom }} ({{ e.niveau }}){{ ficheDejaLiee(e.id, null) ? ' · déjà liée' : '' }}</option>
+            </select>
+          </label>
+
           <p v-if="erreur" class="message erreur">{{ erreur }}</p>
           <p v-if="succes" class="message succes">{{ succes }}</p>
 
@@ -100,6 +132,10 @@ const supprimer = (compte) => {
       <Panel>
         <template #titre>📋 Comptes ({{ comptes.length }})</template>
 
+        <p v-if="comptesEnAttente > 0" class="message alerte-attente">
+          ⏳ {{ comptesEnAttente }} compte(s) étudiant en attente : choisissez leur fiche dans la colonne « Fiche étudiant ».
+        </p>
+
         <div class="table-conteneur">
           <table>
             <thead>
@@ -107,6 +143,7 @@ const supprimer = (compte) => {
                 <th>Nom</th>
                 <th>Email</th>
                 <th>Rôle</th>
+                <th>Fiche étudiant</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -121,6 +158,26 @@ const supprimer = (compte) => {
                   <span class="badge" :class="compte.role === 'admin' ? 'badge-admin' : 'badge-etudiant'">
                     {{ libellesRoles[compte.role] }}
                   </span>
+                </td>
+                <td>
+                  <!-- :value + @change : on prévient App.vue qui modifie le compte -->
+                  <select
+                    v-if="compte.role === 'etudiant'"
+                    class="champ champ-fiche"
+                    :class="{ 'non-liee': !compte.etudiantId }"
+                    :value="compte.etudiantId || ''"
+                    :aria-label="`Fiche liée au compte de ${compte.nom}`"
+                    @change="lier(compte, $event)"
+                  >
+                    <option value="">— Non liée —</option>
+                    <option
+                      v-for="e in etudiants"
+                      :key="e.id"
+                      :value="e.id"
+                      :disabled="ficheDejaLiee(e.id, compte.id)"
+                    >{{ e.nom }} ({{ e.niveau }})</option>
+                  </select>
+                  <span v-else class="protege">—</span>
                 </td>
                 <td>
                   <button v-if="peutSupprimer(compte)" class="btn btn-danger" @click="supprimer(compte)">Supprimer</button>
@@ -215,6 +272,23 @@ td .btn {
 .protege {
   color: var(--muted);
   font-size: 0.8rem;
+}
+
+.champ-fiche {
+  width: auto;
+  min-width: 190px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+
+.champ-fiche.non-liee {
+  border-color: var(--warning);
+}
+
+.alerte-attente {
+  background: var(--warning-soft);
+  color: var(--warning);
+  margin-bottom: 12px;
 }
 
 .badge-admin {

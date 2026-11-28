@@ -12,8 +12,8 @@ const emit = defineEmits(['changer-vue'])
 // Rôle de l'utilisateur connecté (fourni par App.vue)
 const estAdmin = inject('estAdmin')
 
-// Modules accessibles à tout le monde
-const modules = [
+// Menu de l'administrateur : toute la gestion
+const modulesAdmin = [
   { id: 'dashboard', label: 'Tableau de bord', icone: '📊' },
   { id: 'etudiants', label: 'Étudiants', icone: '🎓' },
   { id: 'cours', label: 'Cours', icone: '📚' },
@@ -23,9 +23,20 @@ const modules = [
   { id: 'annonces', label: 'Annonces', icone: '📢' }
 ]
 
-// Sections du menu : la section "Administration" n'existe que pour l'admin
+// Menu de l'étudiant : uniquement ses propres informations
+// (les mêmes pages, qui s'affichent en mode personnel)
+const modulesEtudiant = [
+  { id: 'dashboard', label: 'Mon espace', icone: '🏠' },
+  { id: 'notes', label: 'Mes notes', icone: '📝' },
+  { id: 'absences', label: 'Mes absences', icone: '📅' },
+  { id: 'emploi', label: 'Mon emploi du temps', icone: '🕒' },
+  { id: 'cours', label: 'Cours', icone: '📚' },
+  { id: 'annonces', label: 'Annonces', icone: '📢' }
+]
+
+// Sections du menu selon le rôle (computed : change à la connexion)
 const sections = computed(() => {
-  const liste = [{ titre: 'Menu', liens: modules }]
+  const liste = [{ titre: 'Menu', liens: estAdmin.value ? modulesAdmin : modulesEtudiant }]
   if (estAdmin.value) {
     liste.push({ titre: 'Administration', liens: [{ id: 'utilisateurs', label: 'Utilisateurs', icone: '👤' }] })
   }

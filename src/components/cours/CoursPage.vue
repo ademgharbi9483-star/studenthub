@@ -7,10 +7,12 @@ import { niveaux } from '../../data/donneesInitiales.js'
 const { cours, etudiants, notes, seances } = inject('donnees')
 const actions = inject('actions')
 const estAdmin = inject('estAdmin')
+const etudiantConnecte = inject('etudiantConnecte')
 
 // ---------- Filtres ----------
 const recherche = ref('')
-const filtreNiveau = ref('tous')
+// L'étudiant voit d'abord les cours de son niveau (il peut changer le filtre)
+const filtreNiveau = ref(etudiantConnecte.value ? etudiantConnecte.value.niveau : 'tous')
 
 const coursFiltres = computed(() => {
   const texte = recherche.value.toLowerCase()

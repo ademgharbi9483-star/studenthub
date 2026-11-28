@@ -17,7 +17,8 @@ export const utilisateursParDefaut = [
     nom: 'Ahmed Ben Ali',
     email: 'etudiant@studenthub.tn',
     motDePasse: 'etudiant123',
-    role: 'etudiant'
+    role: 'etudiant',
+    etudiantId: 1 // compte lié à la fiche étudiant n°1 (Ahmed Ben Ali)
   }
 ]
 

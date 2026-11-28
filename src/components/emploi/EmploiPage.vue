@@ -7,9 +7,10 @@ import { niveaux, jours, creneaux, typesSeance } from '../../data/donneesInitial
 const { cours, seances } = inject('donnees')
 const actions = inject('actions')
 const estAdmin = inject('estAdmin')
+const etudiantConnecte = inject('etudiantConnecte') // côté étudiant : sa propre fiche
 
-// Niveau affiché (v-model)
-const niveauChoisi = ref('L3')
+// Niveau affiché (v-model) : l'étudiant voit directement celui de sa promotion
+const niveauChoisi = ref(etudiantConnecte.value ? etudiantConnecte.value.niveau : 'L3')
 
 // Jour d'aujourd'hui (pour mettre la colonne en évidence)
 const nomsJours = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi']
@@ -86,7 +87,7 @@ const supprimer = (seance) => {
 
 <template>
   <section>
-    <h1 class="page-titre">Emploi du temps</h1>
+    <h1 class="page-titre">{{ etudiantConnecte ? 'Mon emploi du temps' : 'Emploi du temps' }}</h1>
     <p class="page-sous-titre">Semaine type · séances de 1h30.</p>
 
     <div class="grille-page" :class="{ pleine: !estAdmin }">
@@ -137,7 +138,8 @@ const supprimer = (seance) => {
 
       <Panel>
         <template #titre>🕒 Semaine {{ niveauChoisi }} · {{ seancesDuNiveau.length }} séances ({{ heuresParSemaine }} h)</template>
-        <template #actions>
+        <!-- L'étudiant lié ne change pas de niveau : il voit sa promotion -->
+        <template v-if="!etudiantConnecte" #actions>
           <select v-model="niveauChoisi" class="champ choix-niveau" aria-label="Choisir le niveau">
             <option v-for="n in niveaux" :key="n" :value="n">{{ n }}</option>
           </select>

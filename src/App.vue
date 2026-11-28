@@ -13,6 +13,7 @@ import Sidebar from './components/layout/Sidebar.vue'
 
 // Pages (modules)
 import Dashboard from './components/dashboard/Dashboard.vue'
+import EspaceEtudiant from './components/espace/EspaceEtudiant.vue'
 import CoursPage from './components/cours/CoursPage.vue'
 import NotesPage from './components/notes/NotesPage.vue'
 import AbsencesPage from './components/absences/AbsencesPage.vue'
@@ -56,6 +57,15 @@ function chargerComptes() {
 }
 
 const comptes = ref(chargerComptes())
+
+// Mise à jour des anciennes données : le compte étudiant de démonstration
+// est lié à la fiche d'Ahmed Ben Ali (n°1) s'il n'a encore aucun lien
+for (const compte of comptes.value) {
+  if (compte.email === 'etudiant@studenthub.tn' && compte.etudiantId === undefined) {
+    compte.etudiantId = 1
+  }
+}
+
 let prochainIdCompte = Math.max(0, ...comptes.value.map((c) => c.id)) + 1
 
 watch(comptes, (valeur) => {
@@ -113,7 +123,8 @@ const creerCompte = (donnees) => {
 // Inscription publique (page de connexion) : toujours un compte étudiant,
 // puis connexion automatique
 const inscrire = (donnees) => {
-  const compte = creerCompte({ ...donnees, role: 'etudiant' })
+  // Pas encore lié à une fiche : c'est la scolarité (admin) qui fera le lien
+  const compte = creerCompte({ ...donnees, role: 'etudiant', etudiantId: null })
   connecter({ id: compte.id, nom: compte.nom, email: compte.email, role: compte.role })
 }
 
@@ -126,6 +137,13 @@ const ajouterCompte = (donnees) => {
 const supprimerCompte = (id) => {
   if (!estAdmin.value || id === utilisateur.value.id) return // pas son propre compte
   comptes.value = comptes.value.filter((c) => c.id !== id)
+}
+
+// Lier (ou délier avec null) un compte étudiant à une fiche étudiant
+const lierCompte = ({ compteId, etudiantId }) => {
+  if (!estAdmin.value) return
+  const compte = comptes.value.find((c) => c.id === compteId)
+  if (compte && compte.role === 'etudiant') compte.etudiantId = etudiantId
 }
 
 // ---------- Étudiants (persistance TP4 – partie 2) ----------
@@ -181,6 +199,17 @@ function moyenneDe(etudiant) {
 const etudiantsCalcules = computed(() =>
   etudiants.value.map((e) => ({ ...e, moyenne: moyenneDe(e) }))
 )
+
+// ---------- Espace étudiant : la fiche liée au compte connecté ----------
+// null si l'utilisateur est admin, ou si son compte n'est pas encore lié à une fiche
+const etudiantConnecte = computed(() => {
+  if (!utilisateur.value || utilisateur.value.role !== 'etudiant') return null
+  const compte = comptes.value.find((c) => c.id === utilisateur.value.id)
+  if (!compte || !compte.etudiantId) return null
+  return etudiantsCalcules.value.find((e) => e.id === compte.etudiantId) || null
+})
+
+provide('etudiantConnecte', etudiantConnecte)
 
 // Thème partagé avec provide/inject (TP3 – exercice 4), lui aussi sauvegardé
 const theme = ref(localStorage.getItem(CLES.theme) === 'sombre' ? 'sombre' : 'clair')
@@ -291,9 +320,12 @@ const modifierEtudiant = (donnees) => {
 const supprimerEtudiant = (id) => {
   if (!estAdmin.value) return // seul l'admin peut supprimer
   etudiants.value = etudiants.value.filter((e) => e.id !== id)
-  // On supprime aussi ses notes et ses absences
+  // On supprime aussi ses notes et ses absences, et on délie son compte
   notes.value = notes.value.filter((n) => n.etudiantId !== id)
   absences.value = absences.value.filter((a) => a.etudiantId !== id)
+  for (const compte of comptes.value) {
+    if (compte.etudiantId === id) compte.etudiantId = null
+  }
   if (idSelectionne.value === id) idSelectionne.value = null
   if (idEdition.value === id) idEdition.value = null
 }
@@ -427,15 +459,19 @@ provide('actions', {
         />
 
         <main class="main">
-          <!-- Tableau de bord -->
+          <!-- Tableau de bord : général pour l'admin, personnel pour l'étudiant -->
           <Dashboard
-            v-if="vueActive === 'dashboard'"
+            v-if="vueActive === 'dashboard' && estAdmin"
             :etudiants="etudiantsCalcules"
             @changer-vue="changerVue"
           />
+          <EspaceEtudiant
+            v-else-if="vueActive === 'dashboard'"
+            @changer-vue="changerVue"
+          />
 
-          <!-- Gestion des étudiants -->
-          <section v-else-if="vueActive === 'etudiants'">
+          <!-- Gestion des étudiants (administrateur uniquement) -->
+          <section v-else-if="vueActive === 'etudiants' && estAdmin">
             <h1 class="page-titre">{{ estAdmin ? 'Gestion des étudiants' : 'Liste des étudiants' }}</h1>
             <p v-if="estAdmin" class="page-sous-titre">Ajoutez, modifiez, recherchez et consultez les étudiants inscrits.</p>
             <p v-else class="page-sous-titre">Consultation uniquement : seul l'administrateur peut modifier la liste.</p>
@@ -486,9 +522,11 @@ provide('actions', {
           <UserManager
             v-else-if="vueActive === 'utilisateurs' && estAdmin"
             :comptes="comptes"
+            :etudiants="etudiantsCalcules"
             :id-connecte="utilisateur.id"
             @ajouter-compte="ajouterCompte"
             @supprimer-compte="supprimerCompte"
+            @lier-compte="lierCompte"
           />
         </main>
 

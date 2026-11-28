@@ -1,11 +1,14 @@
 <script setup>
 import { ref, computed, inject } from 'vue'
 import Panel from '../commun/Panel.vue'
+import ReleveNotes from '../espace/ReleveNotes.vue'
+import { mention } from '../../data/resultats.js'
 
 // Données et actions partagées par App.vue (provide / inject)
 const { cours, etudiants, notes } = inject('donnees')
 const actions = inject('actions')
 const estAdmin = inject('estAdmin')
+const etudiantConnecte = inject('etudiantConnecte') // côté étudiant : sa propre fiche
 
 // Cours choisi dans la liste déroulante (v-model)
 const coursChoisiId = ref(cours.value.length > 0 ? cours.value[0].id : null)
@@ -39,16 +42,6 @@ const stats = computed(() => {
   }
 })
 
-// Mention selon la note
-const mention = (note) => {
-  if (note === null) return { texte: 'Non saisie', classe: '' }
-  if (note >= 16) return { texte: 'Très bien', classe: 'badge-succes' }
-  if (note >= 14) return { texte: 'Bien', classe: 'badge-succes' }
-  if (note >= 12) return { texte: 'Assez bien', classe: 'badge-info' }
-  if (note >= 10) return { texte: 'Passable', classe: 'badge-alerte' }
-  return { texte: 'Ajourné', classe: 'badge-danger' }
-}
-
 // Enregistrement d'une note quand l'admin quitte le champ (événement change)
 const enregistrer = (ligne, evenement) => {
   const texte = evenement.target.value.trim()
@@ -77,11 +70,24 @@ const classement = computed(() =>
 
 <template>
   <section>
-    <h1 class="page-titre">Notes et résultats</h1>
+    <h1 class="page-titre">{{ estAdmin ? 'Notes et résultats' : 'Mes notes' }}</h1>
     <p v-if="estAdmin" class="page-sous-titre">Choisissez une matière puis saisissez les notes (sur 20). Laissez vide pour effacer une note.</p>
-    <p v-else class="page-sous-titre">Consultez les notes par matière et le classement général.</p>
+    <p v-else class="page-sous-titre">Votre relevé de notes. Seuls vos résultats sont visibles.</p>
 
-    <div class="pile">
+    <!-- Étudiant : uniquement son relevé -->
+    <template v-if="!estAdmin">
+      <Panel v-if="etudiantConnecte">
+        <template #titre>📝 Relevé de notes · {{ etudiantConnecte.nom }} ({{ etudiantConnecte.niveau }})</template>
+        <ReleveNotes :etudiant="etudiantConnecte" />
+      </Panel>
+      <Panel v-else>
+        <template #titre>⏳ Compte en attente de validation</template>
+        <p class="vide">Votre compte n'est pas encore relié à votre fiche étudiant. Contactez la scolarité.</p>
+      </Panel>
+    </template>
+
+    <!-- Administrateur : saisie et classement -->
+    <div v-else class="pile">
       <Panel>
         <template #titre>📝 Notes par matière</template>
         <template #actions>
