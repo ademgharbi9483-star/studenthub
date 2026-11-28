@@ -1,7 +1,7 @@
 <script setup>
 import { ref, reactive } from 'vue'
 import ThemeSelector from '../layout/ThemeSelector.vue'
-import { utilisateurs, libellesRoles } from '../../data/utilisateurs.js'
+import { utilisateurs } from '../../data/utilisateurs.js'
 
 // Champs du formulaire (reactive, comme StudentForm – TP4)
 const formulaire = reactive({
@@ -47,13 +47,6 @@ const seConnecter = () => {
     role: compte.role
   })
 }
-
-// Remplir le formulaire avec un compte de démonstration
-const remplir = (compte) => {
-  formulaire.email = compte.email
-  formulaire.motDePasse = compte.motDePasse
-  erreur.value = ''
-}
 </script>
 
 <template>
@@ -95,24 +88,6 @@ const remplir = (compte) => {
 
         <button type="submit" class="btn btn-primaire">Se connecter</button>
       </form>
-
-      <!-- Comptes de démonstration (pour le prof et les tests) -->
-      <div class="demo">
-        <p class="demo-titre">Comptes de démonstration</p>
-        <button
-          v-for="compte in utilisateurs"
-          :key="compte.id"
-          type="button"
-          class="demo-compte"
-          @click="remplir(compte)"
-        >
-          <span class="badge" :class="compte.role === 'admin' ? 'badge-admin' : 'badge-etudiant'">
-            {{ libellesRoles[compte.role] }}
-          </span>
-          <span class="demo-email">{{ compte.email }}</span>
-          <span class="demo-mdp">{{ compte.motDePasse }}</span>
-        </button>
-      </div>
     </div>
   </div>
 </template>
@@ -196,66 +171,4 @@ label {
   font-size: 0.85rem;
 }
 
-.demo {
-  margin-top: 24px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.demo-titre {
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-
-.demo-compte {
-  display: grid;
-  grid-template-columns: 110px 1fr auto;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 0.82rem;
-  text-align: left;
-  cursor: pointer;
-}
-
-.demo-compte:hover {
-  border-color: var(--primary);
-}
-
-.demo-email {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.demo-mdp {
-  font-family: Consolas, monospace;
-  color: var(--muted);
-}
-
-.badge-admin {
-  background: var(--primary-soft);
-  color: var(--primary);
-  text-align: center;
-}
-
-.badge-etudiant {
-  background: var(--warning-soft);
-  color: var(--warning);
-  text-align: center;
-}
-
-@media (max-width: 420px) {
-  .demo-compte {
-    grid-template-columns: 1fr;
-  }
-}
 </style>
