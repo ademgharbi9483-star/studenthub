@@ -63,8 +63,8 @@ Le projet a été construit **progressivement**, en suivant les travaux pratique
 |---|---|
 | **Tableau de bord** | Statistiques (total, admis, ajournés, moyenne générale), raccourcis, derniers étudiants, annonces, séances du jour |
 | **Étudiants** | Ajouter, modifier, supprimer, rechercher, filtrer par niveau et statut, fiche détaillée avec relevé de notes |
-| **Cours** | Catalogue des matières (code, enseignant, niveau, crédits, coefficient), nombre d'inscrits, moyenne du cours |
-| **Notes** | Saisie des notes par matière, mentions, statistiques (moyenne, min/max, taux de réussite), classement général |
+| **Cours** | Catalogue des matières (code, enseignant, niveau, crédits, coefficient, **pourcentages DS / TP / Examen**), nombre d'inscrits, moyenne du cours |
+| **Notes** | Saisie des notes de **DS, TP et Examen** pour chaque matière, **note finale calculée automatiquement**, mentions, statistiques (moyenne, min/max, taux de réussite), classement général |
 | **Absences** | Signalement, justification, récapitulatif par étudiant, **avertissement à 3 absences non justifiées** |
 | **Emploi du temps** | Grille de la semaine par niveau, ajout de séances avec **détection des conflits** (créneau et salle) |
 | **Annonces** | Publication, filtre par type, suppression |
@@ -75,7 +75,10 @@ Le projet a été construit **progressivement**, en suivant les travaux pratique
 - Les autres étudiants et leurs résultats ne sont jamais visibles
 
 ### ✨ Expérience utilisateur
-- **Moyenne calculée automatiquement** : moyenne pondérée par les coefficients, mise à jour partout dès qu'une note change
+- **Calcul automatique des résultats** :
+  - note finale d'une matière = DS × % + TP × % + Examen × % (par défaut 20 / 20 / 60, ou 30 / 70 pour une matière sans TP) ;
+  - moyenne générale = moyenne des notes finales, pondérée par les coefficients ;
+  - tout se met à jour partout dès qu'une note change
 - Fenêtre de confirmation avant chaque suppression, et notifications après chaque action
 - **Thème clair / sombre** mémorisé, indicateur en ligne / hors ligne
 - **Responsive** : ordinateur, tablette et téléphone
@@ -130,7 +133,7 @@ src/
 │   ├── donneesInitiales.js    # Données d'exemple (étudiants, cours, notes, absences, séances, annonces)
 │   ├── stockage.js            # listeSauvegardee() : ref + watch + localStorage
 │   ├── utilisateurs.js        # Comptes de démonstration, validation des comptes
-│   └── resultats.js           # Mentions selon la note
+│   └── resultats.js           # Note finale (DS / TP / Examen) et mentions
 └── components/
     ├── auth/                  # Page de connexion et d'inscription
     ├── layout/                # Sidebar, Header, Footer, sélecteur de thème

@@ -2,7 +2,7 @@
 import { ref, computed, inject } from 'vue'
 import Panel from '../commun/Panel.vue'
 import ReleveNotes from '../espace/ReleveNotes.vue'
-import { mention } from '../../data/resultats.js'
+import { mention, noteFinale, epreuvesDuCours, ponderationsDe } from '../../data/resultats.js'
 
 // Données et actions partagées par App.vue (provide / inject)
 const { cours, etudiants, notes } = inject('donnees')
@@ -16,19 +16,30 @@ const message = ref('')
 
 const coursChoisi = computed(() => cours.value.find((c) => c.id === coursChoisiId.value) || null)
 
+// Épreuves de ce cours (DS, TP, Examen) et leurs pourcentages
+const epreuves = computed(() => epreuvesDuCours(coursChoisi.value))
+const ponderations = computed(() => ponderationsDe(coursChoisi.value))
+
 // Les étudiants inscrits = ceux du même niveau que le cours
+// Pour chacun : ses notes de DS / TP / Examen et sa note finale (calculée)
 const lignes = computed(() => {
   if (!coursChoisi.value) return []
   return etudiants.value
     .filter((e) => e.niveau === coursChoisi.value.niveau)
     .map((e) => {
       const note = notes.value.find((n) => n.etudiantId === e.id && n.coursId === coursChoisi.value.id)
-      return { etudiant: e, note: note ? note.note : null }
+      return {
+        etudiant: e,
+        ds: note ? note.ds : null,
+        tp: note ? note.tp : null,
+        examen: note ? note.examen : null,
+        finale: noteFinale(note, coursChoisi.value)
+      }
     })
 })
 
-// Statistiques de la matière (valeurs dérivées)
-const notesSaisies = computed(() => lignes.value.filter((l) => l.note !== null).map((l) => l.note))
+// Statistiques de la matière, calculées sur les notes finales (valeurs dérivées)
+const notesSaisies = computed(() => lignes.value.filter((l) => l.finale !== null).map((l) => l.finale))
 
 const stats = computed(() => {
   const liste = notesSaisies.value
@@ -42,24 +53,24 @@ const stats = computed(() => {
   }
 })
 
-// Enregistrement d'une note quand l'admin quitte le champ (événement change)
-const enregistrer = (ligne, evenement) => {
+// Enregistrement d'une note (DS, TP ou Examen) quand l'admin quitte le champ (événement change)
+const enregistrer = (ligne, epreuve, evenement) => {
   const texte = evenement.target.value.trim()
   message.value = ''
 
   if (texte === '') {
-    actions.enregistrerNote(ligne.etudiant.id, coursChoisi.value.id, null) // efface la note
+    actions.enregistrerNote(ligne.etudiant.id, coursChoisi.value.id, epreuve.cle, null) // efface la note
     return
   }
 
   const valeur = Number(texte.replace(',', '.'))
   if (Number.isNaN(valeur) || valeur < 0 || valeur > 20) {
-    message.value = `Note invalide pour ${ligne.etudiant.nom} : elle doit être entre 0 et 20.`
-    evenement.target.value = ligne.note === null ? '' : ligne.note // on remet l'ancienne valeur
+    message.value = `Note de ${epreuve.libelle} invalide pour ${ligne.etudiant.nom} : elle doit être entre 0 et 20.`
+    evenement.target.value = ligne[epreuve.cle] === null ? '' : ligne[epreuve.cle] // on remet l'ancienne valeur
     return
   }
 
-  actions.enregistrerNote(ligne.etudiant.id, coursChoisi.value.id, valeur)
+  actions.enregistrerNote(ligne.etudiant.id, coursChoisi.value.id, epreuve.cle, valeur)
 }
 
 // Classement général : tous les étudiants triés par moyenne (calculée dans App.vue)
@@ -71,7 +82,7 @@ const classement = computed(() =>
 <template>
   <section>
     <h1 class="page-titre">{{ estAdmin ? 'Notes et résultats' : 'Mes notes' }}</h1>
-    <p v-if="estAdmin" class="page-sous-titre">Choisissez une matière puis saisissez les notes (sur 20). Laissez vide pour effacer une note.</p>
+    <p v-if="estAdmin" class="page-sous-titre">Choisissez une matière puis saisissez les notes de DS, TP et examen (sur 20). La note finale se calcule toute seule. Laissez vide pour effacer une note.</p>
     <p v-else class="page-sous-titre">Votre relevé de notes. Seuls vos résultats sont visibles.</p>
 
     <!-- Étudiant : uniquement son relevé -->
@@ -102,7 +113,13 @@ const classement = computed(() =>
           <div class="resume">
             <div><span>Enseignant</span><strong>{{ coursChoisi.enseignant }}</strong></div>
             <div><span>Coefficient</span><strong>{{ coursChoisi.coefficient }}</strong></div>
-            <div><span>Notes saisies</span><strong>{{ notesSaisies.length }} / {{ lignes.length }}</strong></div>
+            <div>
+              <span>Calcul de la note finale</span>
+              <strong>
+                <template v-for="(e, index) in epreuves" :key="e.cle">{{ index > 0 ? ' + ' : '' }}{{ e.libelle }} {{ ponderations[e.cle] }} %</template>
+              </strong>
+            </div>
+            <div><span>Notes finales</span><strong>{{ notesSaisies.length }} / {{ lignes.length }}</strong></div>
             <div><span>Moyenne</span><strong>{{ stats ? stats.moyenne : '—' }}</strong></div>
             <div><span>Min / Max</span><strong>{{ stats ? `${stats.min} / ${stats.max}` : '—' }}</strong></div>
             <div><span>Réussite</span><strong>{{ stats ? `${stats.reussite} %` : '—' }}</strong></div>
@@ -117,32 +134,36 @@ const classement = computed(() =>
               <thead>
                 <tr>
                   <th>Étudiant</th>
-                  <th>Note / 20</th>
+                  <!-- Une colonne par épreuve du cours (pas de colonne TP si le cours n'a pas de TP) -->
+                  <th v-for="e in epreuves" :key="e.cle">{{ e.libelle }} <small>({{ ponderations[e.cle] }} %)</small></th>
+                  <th>Note finale</th>
                   <th>Mention</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="ligne in lignes" :key="ligne.etudiant.id">
                   <td><strong>{{ ligne.etudiant.nom }}</strong></td>
-                  <td>
+                  <td v-for="e in epreuves" :key="e.cle">
                     <!-- :key force Vue à recréer le champ quand on change de matière -->
                     <input
-                      v-if="estAdmin"
-                      :key="`${coursChoisi.id}-${ligne.etudiant.id}`"
-                      :value="ligne.note === null ? '' : ligne.note"
+                      :key="`${coursChoisi.id}-${ligne.etudiant.id}-${e.cle}`"
+                      :value="ligne[e.cle] === null ? '' : ligne[e.cle]"
                       class="champ champ-note"
                       inputmode="decimal"
                       placeholder="—"
-                      :aria-label="`Note de ${ligne.etudiant.nom}`"
-                      @change="enregistrer(ligne, $event)"
+                      :aria-label="`${e.libelle} de ${ligne.etudiant.nom}`"
+                      @change="enregistrer(ligne, e, $event)"
                     >
-                    <strong v-else>{{ ligne.note === null ? '—' : ligne.note }}</strong>
                   </td>
                   <td>
-                    <span v-if="ligne.note !== null" class="badge" :class="mention(ligne.note).classe">
-                      {{ mention(ligne.note).texte }}
+                    <strong v-if="ligne.finale !== null" class="finale">{{ ligne.finale }}</strong>
+                    <span v-else class="non-saisie">—</span>
+                  </td>
+                  <td>
+                    <span v-if="ligne.finale !== null" class="badge" :class="mention(ligne.finale).classe">
+                      {{ mention(ligne.finale).texte }}
                     </span>
-                    <span v-else class="non-saisie">Non saisie</span>
+                    <span v-else class="non-saisie">En attente</span>
                   </td>
                 </tr>
               </tbody>
@@ -216,8 +237,20 @@ const classement = computed(() =>
 }
 
 .champ-note {
-  width: 90px;
+  width: 80px;
   padding: 6px 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+th small {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.finale {
+  font-size: 1.05rem;
+  color: var(--primary);
   font-variant-numeric: tabular-nums;
 }
 

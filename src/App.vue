@@ -41,6 +41,7 @@ import {
   seancesParDefaut,
   annoncesParDefaut
 } from './data/donneesInitiales.js'
+import { noteFinale, ponderationsParDefaut } from './data/resultats.js'
 
 // ---------- Variables réactives (TP2) ----------
 const titre = ref('StudentHub')
@@ -223,21 +224,38 @@ const absences = listeSauvegardee(CLES.absences, absencesParDefaut)
 const seances = listeSauvegardee(CLES.seances, seancesParDefaut)
 const annonces = listeSauvegardee(CLES.annonces, annoncesParDefaut)
 
-// ---------- Moyenne calculée à partir des notes ----------
-// Moyenne pondérée par les coefficients des cours.
-// Si l'étudiant n'a encore aucune note, on garde sa moyenne initiale.
-function moyenneDe(etudiant) {
-  const sesNotes = notes.value.filter((n) => n.etudiantId === etudiant.id)
-  if (sesNotes.length === 0) return etudiant.moyenne
+// Mise à jour des anciennes données (avant DS / TP / Examen) :
+// - un cours sans pourcentages reçoit ceux par défaut
+// - une ancienne note unique devient DS = TP = Examen = cette note (la moyenne ne change pas)
+for (const c of cours.value) {
+  if (!c.ponderations) c.ponderations = { ...ponderationsParDefaut }
+}
+for (const n of notes.value) {
+  if (n.note !== undefined) {
+    n.ds = n.note
+    n.tp = n.note
+    n.examen = n.note
+    delete n.note
+  }
+}
 
+// ---------- Moyenne calculée à partir des notes ----------
+// 1) Note finale de chaque matière = DS × % + TP × % + Examen × % (voir resultats.js)
+// 2) Moyenne générale = moyenne des notes finales, pondérée par les coefficients des cours
+// Si l'étudiant n'a encore aucune note finale complète, on garde sa moyenne initiale.
+function moyenneDe(etudiant) {
   let somme = 0
   let totalCoefficients = 0
-  for (const n of sesNotes) {
+  for (const n of notes.value) {
+    if (n.etudiantId !== etudiant.id) continue
     const c = cours.value.find((x) => x.id === n.coursId)
+    const finale = noteFinale(n, c)
+    if (finale === null) continue // matière pas encore complète
     const coefficient = c ? c.coefficient : 1
-    somme += n.note * coefficient
+    somme += finale * coefficient
     totalCoefficients += coefficient
   }
+  if (totalCoefficients === 0) return etudiant.moyenne
   return Math.round((somme / totalCoefficients) * 100) / 100
 }
 
@@ -285,7 +303,7 @@ const releveSelection = computed(() => {
     .filter((n) => n.etudiantId === etudiantSelectionne.value.id)
     .map((n) => {
       const c = cours.value.find((x) => x.id === n.coursId)
-      return { id: n.id, matiere: c ? c.nom : 'Cours supprimé', coefficient: c ? c.coefficient : 1, note: n.note }
+      return { id: n.id, matiere: c ? c.nom : 'Cours supprimé', coefficient: c ? c.coefficient : 1, note: noteFinale(n, c) }
     })
 })
 
@@ -411,20 +429,27 @@ provide('actions', {
     notifier('Cours supprimé, avec ses notes, absences et séances.')
   },
 
-  // Notes : valeur null = effacer la note
-  enregistrerNote(etudiantId, coursId, valeur) {
+  // Notes : epreuve = 'ds', 'tp' ou 'examen' ; valeur null = effacer cette note
+  enregistrerNote(etudiantId, coursId, epreuve, valeur) {
     if (!estAdmin.value) return
-    const existante = notes.value.find((n) => n.etudiantId === etudiantId && n.coursId === coursId)
-    if (valeur === null) {
-      notes.value = notes.value.filter((n) => n !== existante)
-      notifier('Note effacée.', 'info')
-    } else if (existante) {
-      existante.note = valeur
-      notifier(`Note enregistrée : ${valeur} / 20.`)
-    } else {
-      notes.value.push({ id: nouvelId(notes.value), etudiantId, coursId, note: valeur })
-      notifier(`Note enregistrée : ${valeur} / 20.`)
+    const libelle = { ds: 'DS', tp: 'TP', examen: 'Examen' }[epreuve]
+    let ligne = notes.value.find((n) => n.etudiantId === etudiantId && n.coursId === coursId)
+
+    if (!ligne) {
+      if (valeur === null) return
+      notes.value.push({ id: nouvelId(notes.value), etudiantId, coursId, ds: null, tp: null, examen: null })
+      ligne = notes.value[notes.value.length - 1]
     }
+
+    ligne[epreuve] = valeur
+
+    // Plus aucune note dans cette ligne : on la supprime
+    if (ligne.ds === null && ligne.tp === null && ligne.examen === null) {
+      notes.value = notes.value.filter((n) => n !== ligne)
+    }
+
+    if (valeur === null) notifier(`Note de ${libelle} effacée.`, 'info')
+    else notifier(`${libelle} enregistré : ${valeur} / 20.`)
   },
 
   // Absences

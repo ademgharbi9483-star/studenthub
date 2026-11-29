@@ -53,7 +53,9 @@ const emit = defineEmits(['fermer'])
     <ul v-else class="releve">
       <li v-for="ligne in props.releve" :key="ligne.id">
         <span>{{ ligne.matiere }} <small>coef. {{ ligne.coefficient }}</small></span>
-        <strong :class="ligne.note >= 10 ? 'ok' : 'ko'">{{ ligne.note }}</strong>
+        <!-- note = note finale de la matière (null tant que DS / TP / Examen ne sont pas tous saisis) -->
+        <strong v-if="ligne.note !== null" :class="ligne.note >= 10 ? 'ok' : 'ko'">{{ ligne.note }}</strong>
+        <small v-else>en attente</small>
       </li>
     </ul>
   </Panel>

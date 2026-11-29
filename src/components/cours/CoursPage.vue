@@ -2,6 +2,7 @@
 import { ref, reactive, computed, inject } from 'vue'
 import Panel from '../commun/Panel.vue'
 import { niveaux } from '../../data/donneesInitiales.js'
+import { noteFinale, ponderationsDe } from '../../data/resultats.js'
 
 // Données et actions partagées par App.vue (provide / inject – TP3)
 const { cours, etudiants, notes, seances } = inject('donnees')
@@ -31,11 +32,21 @@ const nombreInscrits = (c) => etudiants.value.filter((e) => e.niveau === c.nivea
 
 const nombreSeances = (c) => seances.value.filter((s) => s.coursId === c.id).length
 
+// Moyenne du cours = moyenne des notes finales déjà complètes
 const moyenneCours = (c) => {
-  const notesCours = notes.value.filter((n) => n.coursId === c.id)
-  if (notesCours.length === 0) return '—'
-  const somme = notesCours.reduce((total, n) => total + n.note, 0)
-  return (somme / notesCours.length).toFixed(2)
+  const finales = notes.value
+    .filter((n) => n.coursId === c.id)
+    .map((n) => noteFinale(n, c))
+    .filter((f) => f !== null)
+  if (finales.length === 0) return '—'
+  const somme = finales.reduce((total, f) => total + f, 0)
+  return (somme / finales.length).toFixed(2)
+}
+
+// Texte du calcul : "DS 20 % · TP 20 % · Examen 60 %"
+const calculNote = (c) => {
+  const p = ponderationsDe(c)
+  return p.tp > 0 ? `DS ${p.ds} % · TP ${p.tp} % · Examen ${p.examen} %` : `DS ${p.ds} % · Examen ${p.examen} % (sans TP)`
 }
 
 const totalCredits = computed(() => coursFiltres.value.reduce((total, c) => total + c.credits, 0))
@@ -47,9 +58,18 @@ const formulaire = reactive({
   enseignant: '',
   niveau: 'L1',
   credits: 4,
-  coefficient: 2
+  coefficient: 2,
+  // pourcentages de la note finale (TP à 0 = cours sans TP)
+  pourcentageDS: 20,
+  pourcentageTP: 20,
+  pourcentageExamen: 60
 })
 const erreur = ref('')
+
+// Total des pourcentages, recalculé en direct (doit faire 100)
+const totalPourcentages = computed(() =>
+  (formulaire.pourcentageDS || 0) + (formulaire.pourcentageTP || 0) + (formulaire.pourcentageExamen || 0)
+)
 
 const ajouter = () => {
   const code = formulaire.code.trim().toUpperCase()
@@ -65,6 +85,15 @@ const ajouter = () => {
     erreur.value = 'Les crédits et le coefficient doivent être positifs.'
     return
   }
+  const pourcentages = [formulaire.pourcentageDS, formulaire.pourcentageTP, formulaire.pourcentageExamen]
+  if (pourcentages.some((p) => typeof p !== 'number' || p < 0) || totalPourcentages.value !== 100) {
+    erreur.value = `Les pourcentages DS + TP + Examen doivent faire 100 % (actuellement ${totalPourcentages.value} %).`
+    return
+  }
+  if (formulaire.pourcentageExamen === 0) {
+    erreur.value = "L'examen doit compter dans la note finale."
+    return
+  }
 
   actions.ajouterCours({
     code,
@@ -72,10 +101,18 @@ const ajouter = () => {
     enseignant: formulaire.enseignant.trim(),
     niveau: formulaire.niveau,
     credits: formulaire.credits,
-    coefficient: formulaire.coefficient
+    coefficient: formulaire.coefficient,
+    ponderations: {
+      ds: formulaire.pourcentageDS,
+      tp: formulaire.pourcentageTP,
+      examen: formulaire.pourcentageExamen
+    }
   })
 
-  Object.assign(formulaire, { code: '', nom: '', enseignant: '', credits: 4, coefficient: 2 })
+  Object.assign(formulaire, {
+    code: '', nom: '', enseignant: '', credits: 4, coefficient: 2,
+    pourcentageDS: 20, pourcentageTP: 20, pourcentageExamen: 60
+  })
   erreur.value = ''
 }
 
@@ -136,6 +173,27 @@ const supprimer = (c) => {
             </label>
           </div>
 
+          <fieldset class="calcul">
+            <legend>Calcul de la note finale (%)</legend>
+            <div class="trois">
+              <label>
+                DS
+                <input v-model.number="formulaire.pourcentageDS" type="number" min="0" max="100" step="5" class="champ">
+              </label>
+              <label>
+                TP
+                <input v-model.number="formulaire.pourcentageTP" type="number" min="0" max="100" step="5" class="champ">
+              </label>
+              <label>
+                Examen
+                <input v-model.number="formulaire.pourcentageExamen" type="number" min="0" max="100" step="5" class="champ">
+              </label>
+            </div>
+            <small :class="totalPourcentages === 100 ? 'total-ok' : 'total-ko'">
+              Total : {{ totalPourcentages }} % · mettez TP à 0 pour un cours sans TP
+            </small>
+          </fieldset>
+
           <p v-if="erreur" class="message message-erreur">{{ erreur }}</p>
 
           <button type="submit" class="btn btn-primaire">Ajouter le cours</button>
@@ -163,6 +221,7 @@ const supprimer = (c) => {
             </div>
             <h3>{{ c.nom }}</h3>
             <p class="enseignant">👨‍🏫 {{ c.enseignant }}</p>
+            <p class="formule">🧮 {{ calculNote(c) }}</p>
 
             <dl class="chiffres">
               <div><dt>Crédits</dt><dd>{{ c.credits }}</dd></div>
@@ -210,6 +269,41 @@ const supprimer = (c) => {
 .enseignant {
   color: var(--muted);
   font-size: 0.85rem;
+}
+
+.formule {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.calcul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.calcul legend {
+  padding: 0 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.trois {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.total-ok {
+  color: var(--success);
+}
+
+.total-ko {
+  color: var(--danger);
 }
 
 .chiffres {
